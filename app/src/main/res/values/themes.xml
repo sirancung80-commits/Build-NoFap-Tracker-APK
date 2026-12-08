@@ -1,6 +1,6 @@
 <resources>
-    <style name="Theme.PurePath" parent="android:Theme.Material.NoActionBar">
-        <item name="android:statusBarColor">#0B1120</item>
+    <style name="Theme.NoFapNeo" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#090E1A</item>
         <item name="android:navigationBarColor">#0F172A</item>
     </style>
 </resources>
