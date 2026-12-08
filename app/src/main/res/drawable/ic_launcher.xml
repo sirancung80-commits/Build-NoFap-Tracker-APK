@@ -3,13 +3,50 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+
+    <!-- Latar Belakang Gelap Obsidian -->
     <path
-        android:fillColor="#0F172A"
+        android:fillColor="#090E1A"
         android:pathData="M0,0h108v108h-108z" />
+
+    <!-- Bingkai Luar Perisai (Cyan Terang) -->
     <path
         android:fillColor="#38BDF8"
-        android:pathData="M54,24L78,36V56C78,71.5 67.8,85.6 54,90C40.2,85.6 30,71.5 30,56V36L54,24Z" />
+        android:pathData="M54,16L84,29V55C84,74.5 71.2,91.8 54,97C36.8,91.8 24,74.5 24,55V29L54,16Z" />
+
+    <!-- Inti Dalam Perisai -->
     <path
         android:fillColor="#0F172A"
-        android:pathData="M49,64L39,54L43.2,49.8L49,55.6L64.8,39.8L69,44L49,64Z" />
+        android:pathData="M54,21L79,32V54.5C79,71.2 68.2,86.1 54,90.8C39.8,86.1 29,71.2 29,54.5V32L54,21Z" />
+
+    <!-- Api Kebangkitan / Phoenix Core di Tengah -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M54,28C59,36 66,42 66,51C66,58.5 60.6,64 54,64C47.4,64 42,58.5 42,51C42,45 45.5,40.5 49,37C48.5,41 50.5,44 53,45C51.5,39 52.5,33 54,28Z" />
+
+    <!-- Inti Emas Disiplin -->
+    <path
+        android:fillColor="#FBBF24"
+        android:pathData="M54,43C57,47 60,50 60,54.5C60,58.2 57.3,61 54,61C50.7,61 48,58.2 48,54.5C48,50 51,47 54,43Z" />
+
+    <!-- Rantai Terputus Kiri (Simbol Kebebasan) -->
+    <path
+        android:fillColor="#94A3B8"
+        android:pathData="M34,68L43,68L45,72L36,72Z" />
+    <path
+        android:fillColor="#CBD5E1"
+        android:pathData="M31,74L41,74L43,78L33,78Z" />
+
+    <!-- Rantai Terputus Kanan -->
+    <path
+        android:fillColor="#94A3B8"
+        android:pathData="M65,68L74,68L72,72L63,72Z" />
+    <path
+        android:fillColor="#CBD5E1"
+        android:pathData="M67,74L77,74L75,78L65,78Z" />
+
+    <!-- Percikan Pemutus Rantai di Tengah Bawah -->
+    <path
+        android:fillColor="#34D399"
+        android:pathData="M54,67L57,73L54,79L51,73Z" />
 </vector>
