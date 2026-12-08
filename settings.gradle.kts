@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "PurePathTracker"
+rootProject.name = "NoFapNeo"
 include(":app")
