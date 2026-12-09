@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationCompat
@@ -63,6 +64,7 @@ import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.*
 import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -80,10 +82,26 @@ data class JournalEntry(
     val note: String
 )
 
+data class FastSession(
+    val id: Long,
+    val dateKey: String,
+    val dateDisplay: String,
+    val type: String, // "DRY" or "WATER"
+    val realHours: Double,
+    val equivHours: Double,
+    val stemCellUnlocked: Boolean
+)
+
 data class NeoRank(
     val name: String,
     val minDays: Int,
     val badgeColor: Color
+)
+
+data class WetonInfo(
+    val hari: String,
+    val pasaran: String,
+    val neptu: Int
 )
 
 class DailyReminderWorker(
@@ -99,7 +117,7 @@ class DailyReminderWorker(
         sendReminderNotification(
             applicationContext,
             "NoFap Neo • Hari ke-$elapsedDays",
-            "Waktunya check-in di kalender dan jaga streak tetap hijau!"
+            "Jaga fokus, pantau weton harian, dan pertahankan streak bersihmu."
         )
         return Result.success()
     }
@@ -144,9 +162,9 @@ class MainActivity : ComponentActivity() {
                 primary = Color(0xFF38BDF8),
                 secondary = Color(0xFF34D399),
                 tertiary = Color(0xFFFBBF24),
-                background = Color(0xFF070B14),
-                surface = Color(0xFF111827),
-                onPrimary = Color(0xFF070B14),
+                background = Color(0xFF060A13),
+                surface = Color(0xFF101726),
+                onPrimary = Color(0xFF060A13),
                 onBackground = Color(0xFFF8FAFC),
                 onSurface = Color(0xFFF1F5F9)
             )
@@ -235,7 +253,7 @@ fun NoFapNeoRoot() {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFF070B14))
+                .background(Color(0xFF060A13))
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
@@ -319,11 +337,22 @@ fun NoFapNeoApp(
     var reminderEnabled by remember { mutableStateOf(prefs.getBoolean("daily_reminder", true)) }
     var currentTime by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var selectedTab by remember { mutableIntStateOf(0) }
+    var showPanicModal by remember { mutableStateOf(false) }
+
+    // State Puasa Kering & Puasa Air
+    var fastingActive by remember { mutableStateOf(prefs.getBoolean("fasting_active", false)) }
+    var fastingType by remember { mutableStateOf(prefs.getString("fasting_type", "DRY") ?: "DRY") }
+    var fastingStartTime by remember { mutableLongStateOf(prefs.getLong("fasting_start", 0L)) }
+    var fastHistory by remember {
+        mutableStateOf(loadFastSessions(prefs.getString("fast_history", "[]") ?: "[]"))
+    }
+    var fastingDates by remember {
+        mutableStateOf(prefs.getStringSet("fasting_dates", emptySet())?.toSet() ?: emptySet())
+    }
 
     var journals by remember {
         mutableStateOf(loadJournals(prefs.getString("journals", "[]") ?: "[]"))
     }
-
     var checkedInDates by remember {
         mutableStateOf(prefs.getStringSet("checked_in_dates", emptySet())?.toSet() ?: emptySet())
     }
@@ -365,11 +394,24 @@ fun NoFapNeoApp(
     val elapsedDays = (elapsedMs / 86_400_000L).toInt()
     val currentRank = getRankForDays(elapsedDays)
 
-    val totalXp = (elapsedDays * 100) + (checkedInDates.size * 50) + (journals.size * 30) + bonusXp
+    val totalXp = (elapsedDays * 100) +
+            (checkedInDates.size * 50) +
+            (journals.size * 30) +
+            (fastHistory.size * 80) +
+            bonusXp
     val currentLevel = (totalXp / 250) + 1
     val levelProgress = (totalXp % 250) / 250f
 
     val todayKey = getDateKey(currentTime)
+    val todayCal = remember(todayKey) { Calendar.getInstance() }
+    val todayWeton = remember(todayKey) {
+        getWetonInfo(
+            todayCal.get(Calendar.YEAR),
+            todayCal.get(Calendar.MONTH),
+            todayCal.get(Calendar.DAY_OF_MONTH)
+        )
+    }
+
     val isCheckedInToday = checkedInDates.contains(todayKey)
     val hasJournaledToday = journals.any { it.dateKey == todayKey }
 
@@ -382,8 +424,8 @@ fun NoFapNeoApp(
                         Spacer(Modifier.width(10.dp))
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("NoFap Neo", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
-                                Spacer(Modifier.width(8.dp))
+                                Text("NoFap Neo", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+                                Spacer(Modifier.width(6.dp))
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
                                     color = Color(0xFF38BDF8).copy(alpha = 0.18f)
@@ -398,33 +440,54 @@ fun NoFapNeoApp(
                                 }
                             }
                             Text(
-                                "Rank: ${currentRank.name} • $totalXp XP",
+                                "${todayWeton.hari} ${todayWeton.pasaran} • ${currentRank.name}",
                                 fontSize = 11.sp,
                                 color = currentRank.badgeColor,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
                 },
+                actions = {
+                    FilledTonalButton(
+                        onClick = { showPanicModal = true },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = Color(0xFFEF4444).copy(alpha = 0.22f),
+                            contentColor = Color(0xFFFCA5A5)
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.padding(end = 8.dp)
+                    ) {
+                        Icon(Icons.Rounded.SelfImprovement, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Darurat", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color(0xFF070B14),
+                    containerColor = Color(0xFF060A13),
                     titleContentColor = Color.White
                 )
             )
         },
         bottomBar = {
-            NavigationBar(containerColor = Color(0xFF0D1322)) {
+            NavigationBar(containerColor = Color(0xFF0B1120)) {
                 val items = listOf(
                     Triple("Status", Icons.Rounded.LocalFireDepartment, 0),
-                    Triple("Kalender", Icons.Rounded.CalendarMonth, 1),
-                    Triple("Darurat", Icons.Rounded.SelfImprovement, 2),
+                    Triple("Puasa", Icons.Rounded.Whatshot, 1),
+                    Triple("Kalender", Icons.Rounded.CalendarMonth, 2),
                     Triple("Jurnal", Icons.Rounded.EditNote, 3),
                     Triple("Neo", Icons.Rounded.Security, 4)
                 )
                 items.forEach { (label, icon, index) ->
                     NavigationBarItem(
                         selected = selectedTab == index,
-                        onClick = { selectedTab = index },
+                        onClick = {
+                            showPanicModal = false
+                            selectedTab = index
+                        },
                         icon = { Icon(icon, contentDescription = label) },
                         label = { Text(label, fontSize = 11.sp) }
                     )
@@ -435,73 +498,12 @@ fun NoFapNeoApp(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFF070B14))
+                .background(Color(0xFF060A13))
                 .padding(padding)
         ) {
-            when (selectedTab) {
-                0 -> StatusScreen(
-                    elapsedMs = elapsedMs,
-                    bestStreakMs = bestStreakMs,
-                    resetCount = resetCount,
-                    rank = currentRank,
-                    level = currentLevel,
-                    levelProgress = levelProgress,
-                    isCheckedInToday = isCheckedInToday,
-                    hasJournaledToday = hasJournaledToday,
-                    panicCompletedToday = panicCompletedToday,
-                    onQuickCheckIn = {
-                        if (!isCheckedInToday) {
-                            val updated = checkedInDates + todayKey
-                            checkedInDates = updated
-                            prefs.edit().putStringSet("checked_in_dates", updated).apply()
-                            triggerShortHaptic(context)
-                        }
-                    },
-                    onNavigateTab = { selectedTab = it },
-                    onReset = { triggerReason ->
-                        val now = System.currentTimeMillis()
-                        val dKey = getDateKey(now)
-                        startTime = now
-                        resetCount += 1
-                        val updatedRelapses = relapseDates + dKey
-                        relapseDates = updatedRelapses
-                        prefs.edit()
-                            .putLong("start_time", now)
-                            .putInt("reset_count", resetCount)
-                            .putStringSet("relapse_dates", updatedRelapses)
-                            .apply()
-
-                        val noteText = if (triggerReason.isNotBlank()) "Pemicu: $triggerReason" else "Reset tercatat di sistem."
-                        val newEntry = JournalEntry(
-                            id = now,
-                            dateKey = dKey,
-                            dateDisplay = formatDate(now),
-                            mood = "Evaluasi Reset",
-                            note = noteText
-                        )
-                        val updated = listOf(newEntry) + journals
-                        journals = updated
-                        prefs.edit().putString("journals", saveJournals(updated)).apply()
-                    }
-                )
-                1 -> CalendarScreen(
-                    startTime = startTime,
-                    currentTime = currentTime,
-                    checkedInDates = checkedInDates,
-                    relapseDates = relapseDates,
-                    journals = journals,
-                    onToggleCheckIn = { dateKey ->
-                        val updated = if (checkedInDates.contains(dateKey)) {
-                            checkedInDates - dateKey
-                        } else {
-                            checkedInDates + dateKey
-                        }
-                        checkedInDates = updated
-                        prefs.edit().putStringSet("checked_in_dates", updated).apply()
-                        triggerShortHaptic(context)
-                    }
-                )
-                2 -> PanicScreen(
+            if (showPanicModal) {
+                PanicScreen(
+                    onClose = { showPanicModal = false },
                     onExerciseComplete = {
                         if (!panicCompletedToday) {
                             panicCompletedToday = true
@@ -513,49 +515,186 @@ fun NoFapNeoApp(
                         }
                     }
                 )
-                3 -> JournalScreen(
-                    journals = journals,
-                    onAddJournal = { mood, note ->
-                        val now = System.currentTimeMillis()
-                        val dKey = getDateKey(now)
-                        val updated = listOf(
-                            JournalEntry(now, dKey, formatDate(now), mood, note)
-                        ) + journals
-                        journals = updated
-                        prefs.edit().putString("journals", saveJournals(updated)).apply()
-                    },
-                    onDeleteJournal = { id ->
-                        val updated = journals.filterNot { it.id == id }
-                        journals = updated
-                        prefs.edit().putString("journals", saveJournals(updated)).apply()
-                    }
-                )
-                4 -> NeoSettingsScreen(
-                    elapsedDays = elapsedDays,
-                    bestStreakDays = (bestStreakMs / 86_400_000L).toInt(),
-                    resetCount = resetCount,
-                    journals = journals,
-                    reminderEnabled = reminderEnabled,
-                    onToggleReminder = { enabled ->
-                        reminderEnabled = enabled
-                        prefs.edit().putBoolean("daily_reminder", enabled).apply()
-                    },
-                    savedPin = savedPin,
-                    onUpdatePin = onUpdatePin,
-                    onAdjustStartDays = { daysAgo ->
-                        val newStart = System.currentTimeMillis() - (daysAgo.coerceAtLeast(0) * 86_400_000L)
-                        startTime = newStart
-                        val newChecks = checkedInDates.toMutableSet()
-                        for (i in 0..daysAgo) {
-                            newChecks.add(getDateKey(System.currentTimeMillis() - (i * 86_400_000L)))
+            } else {
+                when (selectedTab) {
+                    0 -> StatusScreen(
+                        elapsedMs = elapsedMs,
+                        bestStreakMs = bestStreakMs,
+                        resetCount = resetCount,
+                        rank = currentRank,
+                        level = currentLevel,
+                        levelProgress = levelProgress,
+                        todayWeton = todayWeton,
+                        fastingActive = fastingActive,
+                        fastingType = fastingType,
+                        fastingStartTime = fastingStartTime,
+                        currentTime = currentTime,
+                        isCheckedInToday = isCheckedInToday,
+                        hasJournaledToday = hasJournaledToday,
+                        panicCompletedToday = panicCompletedToday,
+                        onQuickCheckIn = {
+                            if (!isCheckedInToday) {
+                                val updated = checkedInDates + todayKey
+                                checkedInDates = updated
+                                prefs.edit().putStringSet("checked_in_dates", updated).apply()
+                                triggerShortHaptic(context)
+                            }
+                        },
+                        onOpenPanic = { showPanicModal = true },
+                        onNavigateTab = { selectedTab = it },
+                        onReset = { triggerReason ->
+                            val now = System.currentTimeMillis()
+                            val dKey = getDateKey(now)
+                            startTime = now
+                            resetCount += 1
+                            val updatedRelapses = relapseDates + dKey
+                            relapseDates = updatedRelapses
+                            prefs.edit()
+                                .putLong("start_time", now)
+                                .putInt("reset_count", resetCount)
+                                .putStringSet("relapse_dates", updatedRelapses)
+                                .apply()
+
+                            val noteText = if (triggerReason.isNotBlank()) "Pemicu: $triggerReason" else "Reset tercatat di sistem."
+                            val newEntry = JournalEntry(
+                                id = now,
+                                dateKey = dKey,
+                                dateDisplay = formatDate(now),
+                                mood = "Evaluasi Reset",
+                                note = noteText
+                            )
+                            val updated = listOf(newEntry) + journals
+                            journals = updated
+                            prefs.edit().putString("journals", saveJournals(updated)).apply()
                         }
-                        checkedInDates = newChecks
-                        prefs.edit()
-                            .putLong("start_time", newStart)
-                            .putStringSet("checked_in_dates", newChecks)
-                            .apply()
-                    }
-                )
+                    )
+                    1 -> FastingScreen(
+                        currentTime = currentTime,
+                        fastingActive = fastingActive,
+                        fastingType = fastingType,
+                        fastingStartTime = fastingStartTime,
+                        fastHistory = fastHistory,
+                        onSelectType = { newType ->
+                            if (!fastingActive) {
+                                fastingType = newType
+                                prefs.edit().putString("fasting_type", newType).apply()
+                            }
+                        },
+                        onStartFast = {
+                            val now = System.currentTimeMillis()
+                            fastingActive = true
+                            fastingStartTime = now
+                            prefs.edit()
+                                .putBoolean("fasting_active", true)
+                                .putLong("fasting_start", now)
+                                .apply()
+                            triggerShortHaptic(context)
+                        },
+                        onStopFast = {
+                            val now = System.currentTimeMillis()
+                            val realMs = (now - fastingStartTime).coerceAtLeast(0L)
+                            val realHours = realMs / 3_600_000.0
+                            val mult = if (fastingType == "DRY") 3.0 else 1.0
+                            val equivHours = realHours * mult
+                            val stemUnlocked = equivHours >= 72.0
+                            val dKey = getDateKey(now)
+
+                            if (realMs >= 60_000L) {
+                                val session = FastSession(
+                                    id = now,
+                                    dateKey = dKey,
+                                    dateDisplay = formatDate(now),
+                                    type = fastingType,
+                                    realHours = realHours,
+                                    equivHours = equivHours,
+                                    stemCellUnlocked = stemUnlocked
+                                )
+                                val updatedHist = listOf(session) + fastHistory
+                                fastHistory = updatedHist
+                                val updatedDates = fastingDates + dKey
+                                fastingDates = updatedDates
+                                prefs.edit()
+                                    .putString("fast_history", saveFastSessions(updatedHist))
+                                    .putStringSet("fasting_dates", updatedDates)
+                                    .apply()
+                            }
+
+                            fastingActive = false
+                            fastingStartTime = 0L
+                            prefs.edit()
+                                .putBoolean("fasting_active", false)
+                                .putLong("fasting_start", 0L)
+                                .apply()
+                            triggerShortHaptic(context)
+                        },
+                        onDeleteFast = { id ->
+                            val updatedHist = fastHistory.filterNot { it.id == id }
+                            fastHistory = updatedHist
+                            prefs.edit().putString("fast_history", saveFastSessions(updatedHist)).apply()
+                        }
+                    )
+                    2 -> CalendarScreen(
+                        startTime = startTime,
+                        currentTime = currentTime,
+                        checkedInDates = checkedInDates,
+                        fastingDates = fastingDates,
+                        relapseDates = relapseDates,
+                        journals = journals,
+                        onToggleCheckIn = { dateKey ->
+                            val updated = if (checkedInDates.contains(dateKey)) {
+                                checkedInDates - dateKey
+                            } else {
+                                checkedInDates + dateKey
+                            }
+                            checkedInDates = updated
+                            prefs.edit().putStringSet("checked_in_dates", updated).apply()
+                            triggerShortHaptic(context)
+                        }
+                    )
+                    3 -> JournalScreen(
+                        journals = journals,
+                        onAddJournal = { mood, note ->
+                            val now = System.currentTimeMillis()
+                            val dKey = getDateKey(now)
+                            val updated = listOf(
+                                JournalEntry(now, dKey, formatDate(now), mood, note)
+                            ) + journals
+                            journals = updated
+                            prefs.edit().putString("journals", saveJournals(updated)).apply()
+                        },
+                        onDeleteJournal = { id ->
+                            val updated = journals.filterNot { it.id == id }
+                            journals = updated
+                            prefs.edit().putString("journals", saveJournals(updated)).apply()
+                        }
+                    )
+                    4 -> NeoSettingsScreen(
+                        elapsedDays = elapsedDays,
+                        bestStreakDays = (bestStreakMs / 86_400_000L).toInt(),
+                        fastHistoryCount = fastHistory.size,
+                        journals = journals,
+                        reminderEnabled = reminderEnabled,
+                        onToggleReminder = { enabled ->
+                            reminderEnabled = enabled
+                            prefs.edit().putBoolean("daily_reminder", enabled).apply()
+                        },
+                        savedPin = savedPin,
+                        onUpdatePin = onUpdatePin,
+                        onAdjustStartDays = { daysAgo ->
+                            val newStart = System.currentTimeMillis() - (daysAgo.coerceAtLeast(0) * 86_400_000L)
+                            startTime = newStart
+                            val newChecks = checkedInDates.toMutableSet()
+                            for (i in 0..daysAgo) {
+                                newChecks.add(getDateKey(System.currentTimeMillis() - (i * 86_400_000L)))
+                            }
+                            checkedInDates = newChecks
+                            prefs.edit()
+                                .putLong("start_time", newStart)
+                                .putStringSet("checked_in_dates", newChecks)
+                                .apply()
+                        }
+                    )
+                }
             }
         }
     }
@@ -581,10 +720,16 @@ fun StatusScreen(
     rank: NeoRank,
     level: Int,
     levelProgress: Float,
+    todayWeton: WetonInfo,
+    fastingActive: Boolean,
+    fastingType: String,
+    fastingStartTime: Long,
+    currentTime: Long,
     isCheckedInToday: Boolean,
     hasJournaledToday: Boolean,
     panicCompletedToday: Boolean,
     onQuickCheckIn: () -> Unit,
+    onOpenPanic: () -> Unit,
     onNavigateTab: (Int) -> Unit,
     onReset: (String) -> Unit
 ) {
@@ -606,15 +751,15 @@ fun StatusScreen(
     }
     val progress = (elapsedMs.toFloat() / (nextTargetDays * 86_400_000f)).coerceIn(0f, 1f)
 
-    val quotes = remember {
+    val filonovQuotes = remember {
         listOf(
-            "Disiplin adalah memilih antara apa yang kamu inginkan sekarang dan apa yang paling kamu inginkan dalam hidup.",
-            "Kendali atas pikiran adalah kekuatan sejati. Satu hari bersih adalah satu kemenangan nyata.",
-            "Dorongan hanya gelombang sementara; kamu adalah lautan yang tetap tenang.",
-            "Fokus pada membangun versi terbaik dirimu, bukan memuaskan impuls sesaat."
+            "\"Puasa kering memaksa tubuh memproduksi air endogen murni dari dalam sel sendiri—air paling bersih yang tidak bisa didapat dari luar.\" — Dr. Sergei Filonov",
+            "\"Dalam puasa kering, proses regenerasi dan pembersihan jaringan berlangsung tiga kali lebih intens dibanding puasa air biasa.\" — Dr. Sergei Filonov",
+            "\"Hanya sel yang kuat dan sehat yang mampu bertahan dalam kondisi tanpa air dari luar; sel yang lemah akan didaur ulang oleh tubuh.\" — Dr. Sergei Filonov",
+            "\"Puasa bukan sekadar menahan lapar dan haus, melainkan latihan tertinggi bagi kekuatan kehendak dan kejernihan kesadaran manusia.\" — Dr. Sergei Filonov"
         )
     }
-    var quoteIndex by remember { mutableIntStateOf((days % quotes.size).toInt()) }
+    var quoteIndex by remember { mutableIntStateOf(0) }
     var showResetDialog by remember { mutableStateOf(false) }
     var triggerInput by remember { mutableStateOf("") }
 
@@ -626,41 +771,64 @@ fun StatusScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Kartu Utama Timer dengan Cincin Progres
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            border = BorderStroke(1.dp, Color(0xFF1E293B)),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF111827))
+        // Hero Card Timer dengan Bingkai Gradien Bercahaya
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(26.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFF162238), Color(0xFF0B1120))
+                    )
+                )
+                .border(
+                    width = 1.2.dp,
+                    brush = Brush.linearGradient(
+                        listOf(Color(0xFF38BDF8).copy(alpha = 0.6f), Color(0xFF34D399).copy(alpha = 0.35f), Color(0xFFFBBF24).copy(alpha = 0.4f))
+                    ),
+                    shape = RoundedCornerShape(26.dp)
+                )
+                .padding(20.dp)
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color(0xFF17223B), Color(0xFF0D1322))
-                        )
-                    )
-                    .padding(20.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = rank.badgeColor.copy(alpha = 0.15f)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        "PANGKAT: ${rank.name.uppercase()}",
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
-                        fontSize = 11.sp,
-                        letterSpacing = 1.2.sp,
-                        color = rank.badgeColor,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = rank.badgeColor.copy(alpha = 0.16f)
+                    ) {
+                        Text(
+                            rank.name.uppercase(),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            fontSize = 10.sp,
+                            letterSpacing = 1.sp,
+                            color = rank.badgeColor,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xFFFBBF24).copy(alpha = 0.14f)
+                    ) {
+                        Text(
+                            "${todayWeton.hari} ${todayWeton.pasaran} (${todayWeton.neptu})",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            fontSize = 10.sp,
+                            color = Color(0xFFFBBF24),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
 
                 Spacer(Modifier.height(16.dp))
 
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(165.dp)) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(164.dp)) {
                     CircularProgressIndicator(
                         progress = { 1f },
                         modifier = Modifier.fillMaxSize(),
@@ -676,14 +844,14 @@ fun StatusScreen(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             "$days",
-                            fontSize = 44.sp,
+                            fontSize = 46.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White
                         )
                         Text(
                             "HARI BERSIH",
-                            fontSize = 11.sp,
-                            letterSpacing = 1.sp,
+                            fontSize = 10.sp,
+                            letterSpacing = 1.2.sp,
                             color = Color(0xFF94A3B8),
                             fontWeight = FontWeight.SemiBold
                         )
@@ -717,6 +885,56 @@ fun StatusScreen(
             }
         }
 
+        // Banner Status Puasa Live (Jika Sedang Aktif atau Ajakan Mulai)
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onNavigateTab(1) },
+            shape = RoundedCornerShape(18.dp),
+            border = BorderStroke(1.dp, if (fastingActive) Color(0xFFFBBF24).copy(alpha = 0.6f) else Color(0xFF1E293B)),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF101726))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (fastingActive) Color(0xFFFBBF24).copy(alpha = 0.18f) else Color(0xFF38BDF8).copy(alpha = 0.15f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.Whatshot,
+                        contentDescription = null,
+                        tint = if (fastingActive) Color(0xFFFBBF24) else Color(0xFF38BDF8)
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    if (fastingActive) {
+                        val mult = if (fastingType == "DRY") 3 else 1
+                        val realHrs = (currentTime - fastingStartTime).coerceAtLeast(0L) / 3_600_000.0
+                        val equivHrs = realHrs * mult
+                        val labelType = if (fastingType == "DRY") "Puasa Kering (3x)" else "Puasa Air (1x)"
+                        Text("$labelType Sedang Berjalan", fontWeight = FontWeight.Bold, color = Color(0xFFFBBF24), fontSize = 14.sp)
+                        Text(
+                            String.format(Locale.US, "Nyata: %.1f jam • Setara Stem Cell: %.1f / 72 jam", realHrs, equivHrs),
+                            fontSize = 12.sp,
+                            color = Color(0xFFCBD5E1)
+                        )
+                    } else {
+                        Text("Pelacak Puasa Kering (3x) & Puasa Air", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 14.sp)
+                        Text("1 hari puasa kering = 3 hari puasa air (Stem Cell aktif)", fontSize = 12.sp, color = Color(0xFF94A3B8))
+                    }
+                }
+                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = Color(0xFF94A3B8))
+            }
+        }
+
         // Statistik Ringkas
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -736,12 +954,47 @@ fun StatusScreen(
             )
         }
 
+        // Kartu Pemikiran Dr. Sergei Filonov
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { quoteIndex = (quoteIndex + 1) % filonovQuotes.size },
+            shape = RoundedCornerShape(18.dp),
+            border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.35f)),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF101726))
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "WAWASAN DR. FILONOV (KETUK GANTI)",
+                        fontSize = 10.sp,
+                        letterSpacing = 0.8.sp,
+                        color = Color(0xFF38BDF8),
+                        fontWeight = FontWeight.Bold
+                    )
+                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(16.dp))
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    filonovQuotes[quoteIndex],
+                    fontSize = 13.sp,
+                    fontStyle = FontStyle.Italic,
+                    lineHeight = 19.sp,
+                    color = Color(0xFFE2E8F0)
+                )
+            }
+        }
+
         // Misi Harian (Daily Quests)
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
             border = BorderStroke(1.dp, Color(0xFF1E293B)),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF111827))
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF101726))
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -751,7 +1004,7 @@ fun StatusScreen(
                 }
 
                 QuestRow(
-                    title = "Check-In Kalender Hari Ini (+50 XP)",
+                    title = "Check-In Kalender ${todayWeton.pasaran} (+50 XP)",
                     completed = isCheckedInToday,
                     onClick = onQuickCheckIn
                 )
@@ -761,9 +1014,9 @@ fun StatusScreen(
                     onClick = { onNavigateTab(3) }
                 )
                 QuestRow(
-                    title = "Latihan Fokus / Napas 1 Siklus (+40 XP)",
+                    title = "Latihan Napas Mode Darurat (+40 XP)",
                     completed = panicCompletedToday,
-                    onClick = { onNavigateTab(2) }
+                    onClick = onOpenPanic
                 )
             }
         }
@@ -773,42 +1026,14 @@ fun StatusScreen(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
             border = BorderStroke(1.dp, Color(0xFF1E293B)),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF111827))
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF101726))
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Pemulihan Biologis Real-Time", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 15.sp)
-                RecoveryBar("Stabilitas Reseptor Dopamin", (elapsedMs / (14f * 86_400_000f)).coerceIn(0f, 1f), Color(0xFF38BDF8))
-                RecoveryBar("Energi Fisik & Kualitas Tidur", (elapsedMs / (21f * 86_400_000f)).coerceIn(0f, 1f), Color(0xFF34D399))
-                RecoveryBar("Kejernihan Fokus (Brain Fog)", (elapsedMs / (30f * 86_400_000f)).coerceIn(0f, 1f), Color(0xFFA78BFA))
+                RecoveryBar("Stabilitas Reseptor Dopamin (14 Hari)", (elapsedMs / (14f * 86_400_000f)).coerceIn(0f, 1f), Color(0xFF38BDF8))
+                RecoveryBar("Energi Fisik & Tidur Dalam (21 Hari)", (elapsedMs / (21f * 86_400_000f)).coerceIn(0f, 1f), Color(0xFF34D399))
+                RecoveryBar("Kejernihan Fokus / Brain Fog (30 Hari)", (elapsedMs / (30f * 86_400_000f)).coerceIn(0f, 1f), Color(0xFFA78BFA))
                 RecoveryBar("Reboot Kebiasaan Baru (90 Hari)", (elapsedMs / (90f * 86_400_000f)).coerceIn(0f, 1f), Color(0xFFFBBF24))
-            }
-        }
-
-        // Kartu Motivasi Harian
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { quoteIndex = (quoteIndex + 1) % quotes.size },
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, Color(0xFF1E293B)),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF111827))
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Pengingat Mental (Ketuk untuk ganti)", fontSize = 11.sp, color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
-                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(16.dp))
-                }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "\"${quotes[quoteIndex]}\"",
-                    fontSize = 13.sp,
-                    fontStyle = FontStyle.Italic,
-                    color = Color(0xFFE2E8F0)
-                )
             }
         }
 
@@ -832,7 +1057,7 @@ fun StatusScreen(
             title = { Text("Reset Timer NoFap Neo?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Tanggal hari ini akan ditandai merah di kalender. Catat pemicunya agar bisa dievaluasi:")
+                    Text("Tanggal ${todayWeton.hari} ${todayWeton.pasaran} ini akan ditandai merah di kalender. Catat pemicunya:")
                     OutlinedTextField(
                         value = triggerInput,
                         onValueChange = { triggerInput = it },
@@ -863,12 +1088,426 @@ fun StatusScreen(
 }
 
 @Composable
+fun FastingScreen(
+    currentTime: Long,
+    fastingActive: Boolean,
+    fastingType: String,
+    fastingStartTime: Long,
+    fastHistory: List<FastSession>,
+    onSelectType: (String) -> Unit,
+    onStartFast: () -> Unit,
+    onStopFast: () -> Unit,
+    onDeleteFast: (Long) -> Unit
+) {
+    val isDry = fastingType == "DRY"
+    val multiplier = if (isDry) 3 else 1
+    val realMs = if (fastingActive) (currentTime - fastingStartTime).coerceAtLeast(0L) else 0L
+    val equivMs = realMs * multiplier
+
+    val realTotalSec = realMs / 1000
+    val realHoursInt = realTotalSec / 3600
+    val realMinsInt = (realTotalSec % 3600) / 60
+    val realSecsInt = realTotalSec % 60
+
+    val equivHoursFloat = equivMs / 3_600_000f
+    // Stem cell target: 72 jam metabolik (= 24 jam Puasa Kering 3x, atau 72 jam Puasa Air 1x)
+    val stemCellTargetEquiv = 72f
+    val stemProgress = (equivHoursFloat / stemCellTargetEquiv).coerceIn(0f, 1f)
+    val isStemUnlocked = equivHoursFloat >= 72f
+
+    var showFinishDialog by remember { mutableStateOf(false) }
+
+    val filonovInsights = listOf(
+        "Dr. Sergei Filonov: \"1 hari (24 jam) puasa kering memicu pembersihan sel dan regenerasi setara 3 hari (72 jam) puasa air, karena tubuh menciptakan air endogen sendiri dari pembakaran lemak.\"",
+        "Dr. Sergei Filonov: \"Tanpa asupan air dari luar, peradangan tidak memiliki media untuk bertahan. Tubuh mempercepat autofagi dan membangkitkan sel punca (stem cell) lebih dini.\"",
+        "Protokol Keluar Puasa Kering: Saat mengakhiri puasa kering, minumlah air putih sedikit demi sedikit secara perlahan selama 1–2 jam pertama agar ginjal dan pencernaan beradaptasi lembut."
+    )
+    var insightIdx by remember { mutableIntStateOf(0) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // Pemilih Mode Puasa Kering vs Puasa Air
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            FastModeCard(
+                modifier = Modifier.weight(1f),
+                title = "Puasa Kering",
+                subtitle = "Rasio 3x • Stem Cell 24 Jam",
+                badge = "1 HARI = 3 HARI AIR",
+                selected = isDry,
+                accent = Color(0xFFFBBF24),
+                enabled = !fastingActive,
+                onClick = { onSelectType("DRY") }
+            )
+            FastModeCard(
+                modifier = Modifier.weight(1f),
+                title = "Puasa Air",
+                subtitle = "Rasio 1x • Stem Cell 72 Jam",
+                badge = "STANDAR 72 JAM",
+                selected = !isDry,
+                accent = Color(0xFF38BDF8),
+                enabled = !fastingActive,
+                onClick = { onSelectType("WATER") }
+            )
+        }
+
+        // Kartu Utama Timer Puasa & Stem Cell
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            if (isDry) Color(0xFF261E14) else Color(0xFF132238),
+                            Color(0xFF0B1120)
+                        )
+                    )
+                )
+                .border(
+                    width = 1.2.dp,
+                    color = if (isDry) Color(0xFFFBBF24).copy(alpha = 0.55f) else Color(0xFF38BDF8).copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(24.dp)
+                )
+                .padding(20.dp)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = if (isDry) "MODE PUASA KERING (AKSELERASI 3X)" else "MODE PUASA AIR (1X STANDAR)",
+                    fontSize = 11.sp,
+                    letterSpacing = 1.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isDry) Color(0xFFFBBF24) else Color(0xFF38BDF8)
+                )
+
+                Spacer(Modifier.height(12.dp))
+
+                Text(
+                    text = String.format(Locale.US, "%02d:%02d:%02d", realHoursInt, realMinsInt, realSecsInt),
+                    fontSize = 42.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.White
+                )
+                Text(
+                    text = "Durasi Puasa Nyata",
+                    fontSize = 11.sp,
+                    color = Color(0xFF94A3B8)
+                )
+
+                Spacer(Modifier.height(14.dp))
+
+                // Kotak Konversi Setara Puasa Air & Status Stem Cell
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFF1E293B).copy(alpha = 0.65f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceAround,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                String.format(Locale.US, "%.1f Jam", equivHoursFloat),
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFF34D399)
+                            )
+                            Text("Setara Puasa Air", fontSize = 11.sp, color = Color(0xFF94A3B8))
+                        }
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .height(32.dp)
+                                .background(Color(0xFF334155))
+                        )
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                if (isDry) "24 Jam (1 Hari)" else "72 Jam (3 Hari)",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFFFBBF24)
+                            )
+                            Text("Target Stem Cell", fontSize = 11.sp, color = Color(0xFF94A3B8))
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(16.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        if (isStemUnlocked) "STEM CELL AKTIF (100%)" else "Menuju Aktivasi Stem Cell",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isStemUnlocked) Color(0xFF34D399) else Color(0xFFCBD5E1)
+                    )
+                    Text(
+                        "${(stemProgress * 100).toInt()}%",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFFBBF24)
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                LinearProgressIndicator(
+                    progress = { stemProgress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(10.dp)
+                        .clip(CircleShape),
+                    color = if (isStemUnlocked) Color(0xFF34D399) else Color(0xFFFBBF24),
+                    trackColor = Color(0xFF1E293B)
+                )
+
+                Spacer(Modifier.height(16.dp))
+
+                if (!fastingActive) {
+                    Button(
+                        onClick = onStartFast,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isDry) Color(0xFFFBBF24) else Color(0xFF38BDF8),
+                            contentColor = Color(0xFF060A13)
+                        )
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            if (isDry) "Mulai Puasa Kering Sekarang" else "Mulai Puasa Air Sekarang",
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                } else {
+                    Button(
+                        onClick = { showFinishDialog = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF34D399),
+                            contentColor = Color(0xFF060A13)
+                        )
+                    ) {
+                        Icon(Icons.Rounded.CheckCircle, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Selesaikan & Catat Puasa (+80 XP)", fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+            }
+        }
+
+        // Tahapan Regenerasi Sel (Berdasarkan Waktu Setara Metabolik)
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            border = BorderStroke(1.dp, Color(0xFF1E293B)),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF101726))
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Tahapan Regenerasi Tubuh (Waktu Setara)", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 15.sp)
+                FastStageRow("12 Jam Setara (4j Kering / 12j Air)", "Penurunan Insulin & Pembakaran Glikogen", equivHoursFloat >= 12f)
+                FastStageRow("24 Jam Setara (8j Kering / 24j Air)", "Ketosis Dalam & Energi Lemak Bersih", equivHoursFloat >= 24f)
+                FastStageRow("48 Jam Setara (16j Kering / 48j Air)", "Autofagi Maksimal (Daur Ulang Sel Rusak)", equivHoursFloat >= 48f)
+                FastStageRow("72 Jam Setara (24j Kering / 72j Air)", "Stem Cell Muncul (Regenerasi Sel Induk Baru)", equivHoursFloat >= 72f)
+            }
+        }
+
+        // Kartu Dr. Sergei Filonov
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { insightIdx = (insightIdx + 1) % filonovInsights.size },
+            shape = RoundedCornerShape(18.dp),
+            border = BorderStroke(1.dp, Color(0xFFFBBF24).copy(alpha = 0.4f)),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF101726))
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "CATATAN DR. SERGEI FILONOV (KETUK LANJUT)",
+                        fontSize = 10.sp,
+                        letterSpacing = 0.8.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFFBBF24)
+                    )
+                    Icon(Icons.Rounded.LocalLibrary, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(16.dp))
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    filonovInsights[insightIdx],
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                    color = Color(0xFFE2E8F0)
+                )
+            }
+        }
+
+        // Riwayat Puasa
+        if (fastHistory.isNotEmpty()) {
+            Text("Riwayat Sesi Puasa", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 15.sp)
+            fastHistory.forEach { item ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, Color(0xFF1E293B)),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF101726))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            val typeLabel = if (item.type == "DRY") "Puasa Kering (3x)" else "Puasa Air (1x)"
+                            Text(
+                                "${item.dateDisplay} • $typeLabel",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (item.type == "DRY") Color(0xFFFBBF24) else Color(0xFF38BDF8)
+                            )
+                            Text(
+                                String.format(
+                                    Locale.US,
+                                    "Nyata: %.1f jam • Setara: %.1f jam %s",
+                                    item.realHours,
+                                    item.equivHours,
+                                    if (item.stemCellUnlocked) "• Stem Cell Aktif!" else ""
+                                ),
+                                fontSize = 13.sp,
+                                color = Color.White
+                            )
+                        }
+                        IconButton(onClick = { onDeleteFast(item.id) }) {
+                            Icon(Icons.Rounded.Delete, contentDescription = "Hapus", tint = Color(0xFF94A3B8))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showFinishDialog) {
+        AlertDialog(
+            onDismissRequest = { showFinishDialog = false },
+            title = { Text("Akhiri Sesi Puasa?") },
+            text = {
+                Text(
+                    if (isDry) {
+                        "Sesi Puasa Kering akan disimpan ke riwayat & kalender. Ingat untuk berbuka dengan air putih sedikit demi sedikit secara perlahan."
+                    } else {
+                        "Sesi Puasa Air akan disimpan ke riwayat dan ditandai pada kalender."
+                    }
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    onStopFast()
+                    showFinishDialog = false
+                }) {
+                    Text("Simpan Sesi")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showFinishDialog = false }) {
+                    Text("Lanjut Puasa")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+fun FastModeCard(
+    modifier: Modifier,
+    title: String,
+    subtitle: String,
+    badge: String,
+    selected: Boolean,
+    accent: Color,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = modifier.clickable(enabled = enabled) { onClick() },
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) accent else Color(0xFF1E293B)
+        ),
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) accent.copy(alpha = 0.12f) else Color(0xFF101726)
+        )
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                badge,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = accent
+            )
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color.White)
+            Text(subtitle, fontSize = 11.sp, color = Color(0xFF94A3B8))
+        }
+    }
+}
+
+@Composable
+fun FastStageRow(title: String, desc: String, reached: Boolean) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0xFF182236))
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = if (reached) Icons.Rounded.CheckCircle else Icons.Rounded.Schedule,
+            contentDescription = null,
+            tint = if (reached) Color(0xFF34D399) else Color(0xFF64748B),
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(title, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (reached) Color(0xFF34D399) else Color.White)
+            Text(desc, fontSize = 11.sp, color = Color(0xFF94A3B8))
+        }
+    }
+}
+
+@Composable
 fun QuestRow(title: String, completed: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF1A2234))
+            .background(Color(0xFF182236))
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -913,6 +1552,7 @@ fun CalendarScreen(
     startTime: Long,
     currentTime: Long,
     checkedInDates: Set<String>,
+    fastingDates: Set<String>,
     relapseDates: Set<String>,
     journals: List<JournalEntry>,
     onToggleCheckIn: (String) -> Unit
@@ -920,7 +1560,12 @@ fun CalendarScreen(
     val initCal = remember { Calendar.getInstance() }
     var displayYear by remember { mutableIntStateOf(initCal.get(Calendar.YEAR)) }
     var displayMonth by remember { mutableIntStateOf(initCal.get(Calendar.MONTH)) }
-    var selectedDateKey by remember { mutableStateOf(getDateKey(currentTime)) }
+    var selectedYear by remember { mutableIntStateOf(initCal.get(Calendar.YEAR)) }
+    var selectedMonth by remember { mutableIntStateOf(initCal.get(Calendar.MONTH)) }
+    var selectedDay by remember { mutableIntStateOf(initCal.get(Calendar.DAY_OF_MONTH)) }
+
+    val selectedDateKey = String.format(Locale.US, "%04d-%02d-%02d", selectedYear, selectedMonth + 1, selectedDay)
+    val selectedWeton = getWetonInfo(selectedYear, selectedMonth, selectedDay)
 
     val todayKey = getDateKey(currentTime)
     val startDayStartMs = getStartOfDayMs(startTime)
@@ -937,27 +1582,24 @@ fun CalendarScreen(
         set(Calendar.MONTH, displayMonth)
         set(Calendar.DAY_OF_MONTH, 1)
     }
-    val firstDayOfWeek = cal.get(Calendar.DAY_OF_WEEK) - 1 // 0 = Minggu
+    val firstDayOfWeek = cal.get(Calendar.DAY_OF_WEEK) - 1
     val daysInMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
-
     val totalCells = ((firstDayOfWeek + daysInMonth + 6) / 7) * 7
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Kartu Kalender Bulanan
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
             border = BorderStroke(1.dp, Color(0xFF1E293B)),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF111827))
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF101726))
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                // Header Navigasi Bulan
+            Column(modifier = Modifier.padding(12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -974,12 +1616,19 @@ fun CalendarScreen(
                         Icon(Icons.Rounded.ChevronLeft, contentDescription = "Bulan Sebelumnya", tint = Color.White)
                     }
 
-                    Text(
-                        "${monthNames[displayMonth]} $displayYear",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            "${monthNames[displayMonth]} $displayYear",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        Text(
+                            "Kalender Masehi & Pasaran Weton",
+                            fontSize = 11.sp,
+                            color = Color(0xFF38BDF8)
+                        )
+                    }
 
                     IconButton(onClick = {
                         if (displayMonth == 11) {
@@ -993,30 +1642,28 @@ fun CalendarScreen(
                     }
                 }
 
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
 
-                // Nama Hari
                 Row(modifier = Modifier.fillMaxWidth()) {
                     dayHeaders.forEach { d ->
                         Text(
                             text = d,
                             modifier = Modifier.weight(1f),
                             textAlign = TextAlign.Center,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
                             color = Color(0xFF94A3B8)
                         )
                     }
                 }
 
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
 
-                // Grid Tanggal
                 for (row in 0 until (totalCells / 7)) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 3.dp),
+                            .padding(vertical = 2.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         for (col in 0 until 7) {
@@ -1033,23 +1680,30 @@ fun CalendarScreen(
                                 }
                                 val cellMs = cellCal.timeInMillis
                                 val cellKey = String.format(Locale.US, "%04d-%02d-%02d", displayYear, displayMonth + 1, dayNum)
+                                val weton = getWetonInfo(displayYear, displayMonth, dayNum)
 
                                 val isRelapse = relapseDates.contains(cellKey)
                                 val isInActiveStreak = cellMs in startDayStartMs..todayEndMs && !isRelapse
                                 val isClean = checkedInDates.contains(cellKey) || isInActiveStreak
+                                val isFastDay = fastingDates.contains(cellKey)
                                 val isToday = cellKey == todayKey
                                 val isSelected = cellKey == selectedDateKey
                                 val hasNote = journals.any { it.dateKey == cellKey }
 
                                 val bgColor = when {
                                     isRelapse -> Color(0xFFEF4444).copy(alpha = 0.28f)
-                                    isClean -> Color(0xFF10B981).copy(alpha = 0.28f)
-                                    else -> Color(0xFF1E293B).copy(alpha = 0.45f)
+                                    isClean -> Color(0xFF10B981).copy(alpha = 0.24f)
+                                    else -> Color(0xFF182236).copy(alpha = 0.55f)
                                 }
                                 val textColor = when {
                                     isRelapse -> Color(0xFFFCA5A5)
                                     isClean -> Color(0xFF6EE7B7)
-                                    else -> Color(0xFFCBD5E1)
+                                    else -> Color(0xFFE2E8F0)
+                                }
+                                val pasaranColor = when (weton.pasaran) {
+                                    "Kliwon" -> Color(0xFFFBBF24)
+                                    "Wage" -> Color(0xFF38BDF8)
+                                    else -> Color(0xFF94A3B8)
                                 }
                                 val borderModifier = when {
                                     isSelected -> Modifier.border(2.dp, Color(0xFF38BDF8), RoundedCornerShape(10.dp))
@@ -1060,62 +1714,86 @@ fun CalendarScreen(
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .aspectRatio(1f)
+                                        .height(52.dp)
                                         .clip(RoundedCornerShape(10.dp))
                                         .background(bgColor)
                                         .then(borderModifier)
-                                        .clickable { selectedDateKey = cellKey },
+                                        .clickable {
+                                            selectedYear = displayYear
+                                            selectedMonth = displayMonth
+                                            selectedDay = dayNum
+                                        },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
                                         Text(
                                             text = "$dayNum",
                                             fontSize = 13.sp,
-                                            fontWeight = if (isToday || isClean) FontWeight.Bold else FontWeight.Normal,
+                                            fontWeight = FontWeight.Bold,
                                             color = textColor
                                         )
-                                        if (hasNote) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(4.dp)
-                                                    .clip(CircleShape)
-                                                    .background(Color(0xFF38BDF8))
-                                            )
+                                        Text(
+                                            text = weton.pasaran,
+                                            fontSize = 8.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = pasaranColor,
+                                            maxLines = 1
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            if (isFastDay) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(4.dp)
+                                                        .clip(CircleShape)
+                                                        .background(Color(0xFFFBBF24))
+                                                )
+                                            }
+                                            if (hasNote) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(4.dp)
+                                                        .clip(CircleShape)
+                                                        .background(Color(0xFF38BDF8))
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             } else {
-                                Spacer(modifier = Modifier.weight(1f).aspectRatio(1f))
+                                Spacer(modifier = Modifier.weight(1f).height(52.dp))
                             }
                         }
                     }
                 }
 
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
 
-                // Legenda Warna Kalender
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     LegendDot(Color(0xFF10B981), "Bersih")
+                    LegendDot(Color(0xFFFBBF24), "Puasa")
                     LegendDot(Color(0xFFEF4444), "Relapse")
-                    LegendDot(Color(0xFFFBBF24), "Hari Ini")
-                    LegendDot(Color(0xFF38BDF8), "Ada Jurnal")
+                    LegendDot(Color(0xFF38BDF8), "Jurnal")
                 }
             }
         }
 
-        // Panel Detail Tanggal Terpilih
+        // Kartu Detail Tanggal & Weton Terpilih
         val selectedRelapse = relapseDates.contains(selectedDateKey)
         val selectedChecked = checkedInDates.contains(selectedDateKey)
+        val selectedFasted = fastingDates.contains(selectedDateKey)
         val selectedJournals = journals.filter { it.dateKey == selectedDateKey }
 
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
             border = BorderStroke(1.dp, Color(0xFF1E293B)),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF111827))
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF101726))
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
@@ -1123,20 +1801,32 @@ fun CalendarScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        Text("Detail Tanggal: $selectedDateKey", fontWeight = FontWeight.Bold, color = Color.White)
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = when {
-                                selectedRelapse -> "Status: Tercatat Reset / Relapse"
-                                selectedChecked -> "Status: Hari Bersih Terverifikasi"
-                                else -> "Status: Belum ditandai manual"
+                            "${selectedWeton.hari} ${selectedWeton.pasaran} (Neptu ${selectedWeton.neptu})",
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 16.sp,
+                            color = Color(0xFFFBBF24)
+                        )
+                        Text(
+                            "Tanggal: $selectedDateKey",
+                            fontSize = 12.sp,
+                            color = Color(0xFF94A3B8)
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = buildString {
+                                append(
+                                    when {
+                                        selectedRelapse -> "Status: Relapse"
+                                        selectedChecked -> "Status: Bersih Terverifikasi"
+                                        else -> "Status: Belum ditandai"
+                                    }
+                                )
+                                if (selectedFasted) append(" • Puasa Tercatat")
                             },
                             fontSize = 12.sp,
-                            color = when {
-                                selectedRelapse -> Color(0xFFF87171)
-                                selectedChecked -> Color(0xFF34D399)
-                                else -> Color(0xFF94A3B8)
-                            }
+                            color = if (selectedRelapse) Color(0xFFF87171) else Color(0xFF34D399)
                         )
                     }
 
@@ -1159,7 +1849,7 @@ fun CalendarScreen(
                     }
                 } else {
                     Text(
-                        "Belum ada catatan jurnal pada tanggal ini.",
+                        "Belum ada catatan jurnal pada tanggal ${selectedWeton.hari} ${selectedWeton.pasaran} ini.",
                         fontSize = 12.sp,
                         color = Color(0xFF64748B)
                     )
@@ -1174,11 +1864,11 @@ fun LegendDot(color: Color, label: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
-                .size(10.dp)
+                .size(9.dp)
                 .clip(CircleShape)
                 .background(color)
         )
-        Spacer(Modifier.width(5.dp))
+        Spacer(Modifier.width(4.dp))
         Text(label, fontSize = 11.sp, color = Color(0xFF94A3B8))
     }
 }
@@ -1207,7 +1897,7 @@ fun StatCard(modifier: Modifier, title: String, value: String, accent: Color) {
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, Color(0xFF1E293B)),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF111827))
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF101726))
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(title, fontSize = 11.sp, color = Color(0xFF94A3B8))
@@ -1218,7 +1908,10 @@ fun StatCard(modifier: Modifier, title: String, value: String, accent: Color) {
 }
 
 @Composable
-fun PanicScreen(onExerciseComplete: () -> Unit) {
+fun PanicScreen(
+    onClose: () -> Unit,
+    onExerciseComplete: () -> Unit
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -1329,15 +2022,23 @@ fun PanicScreen(onExerciseComplete: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text(
-            "Mode Darurat (Urge Surfing)",
-            fontSize = 21.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color.White
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "Mode Darurat (Urge Surfing)",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+            IconButton(onClick = onClose) {
+                Icon(Icons.Rounded.Close, contentDescription = "Tutup", tint = Color.White)
+            }
+        }
         Text(
             "Dorongan hanya gelombang sementara selama 10–15 menit. Alihkan fokus sekarang.",
-            textAlign = TextAlign.Center,
             color = Color(0xFF94A3B8),
             fontSize = 13.sp
         )
@@ -1360,7 +2061,7 @@ fun PanicScreen(onExerciseComplete: () -> Unit) {
                 Text(
                     if (isBreathing) "FOKUS" else "SIAP",
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF070B14)
+                    color = Color(0xFF060A13)
                 )
             }
         }
@@ -1374,7 +2075,7 @@ fun PanicScreen(onExerciseComplete: () -> Unit) {
         )
 
         Card(
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF111827)),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF101726)),
             border = BorderStroke(1.dp, Color(0xFF1E293B)),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth()
@@ -1446,7 +2147,7 @@ fun JournalScreen(
 ) {
     var noteText by remember { mutableStateOf("") }
     var selectedMood by remember { mutableStateOf("Terkendali") }
-    val moods = listOf("Terkendali", "Fokus", "Lelah", "Godaan Berat")
+    val moods = listOf("Terkendali", "Puasa", "Fokus", "Godaan Berat")
 
     Column(
         modifier = Modifier
@@ -1455,12 +2156,12 @@ fun JournalScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Card(
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF111827)),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF101726)),
             border = BorderStroke(1.dp, Color(0xFF1E293B)),
             shape = RoundedCornerShape(16.dp)
         ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Jurnal Harian (Otomatis Tersambung ke Kalender)", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 14.sp)
+                Text("Jurnal Harian (Tersambung ke Kalender Weton)", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 14.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     moods.forEach { mood ->
                         FilterChip(
@@ -1474,7 +2175,7 @@ fun JournalScreen(
                     value = noteText,
                     onValueChange = { noteText = it },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Tulis refleksi, pencapaian, atau pemicu hari ini...") }
+                    placeholder = { Text("Tulis refleksi, progres puasa, atau pemicu hari ini...") }
                 )
                 Button(
                     onClick = {
@@ -1495,7 +2196,7 @@ fun JournalScreen(
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(journals, key = { it.id }) { entry ->
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF111827)),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF101726)),
                     border = BorderStroke(1.dp, Color(0xFF1E293B)),
                     shape = RoundedCornerShape(14.dp)
                 ) {
@@ -1529,7 +2230,7 @@ fun JournalScreen(
 fun NeoSettingsScreen(
     elapsedDays: Int,
     bestStreakDays: Int,
-    resetCount: Int,
+    fastHistoryCount: Int,
     journals: List<JournalEntry>,
     reminderEnabled: Boolean,
     onToggleReminder: (Boolean) -> Unit,
@@ -1559,9 +2260,8 @@ fun NeoSettingsScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Kartu Identitas
         Card(
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF111827)),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF101726)),
             border = BorderStroke(1.dp, Color(0xFF1E293B)),
             shape = RoundedCornerShape(18.dp),
             modifier = Modifier.fillMaxWidth()
@@ -1572,7 +2272,7 @@ fun NeoSettingsScreen(
             ) {
                 NoFapNeoLogo(modifier = Modifier.size(64.dp))
                 Spacer(Modifier.height(10.dp))
-                Text("NoFap Neo v3.0", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text("NoFap Neo v4.0", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 Text("Android 5.0 – Android 16 • Signed Build", fontSize = 12.sp, color = Color(0xFF38BDF8))
                 Spacer(Modifier.height(12.dp))
                 HorizontalDivider(color = Color(0xFF1E293B))
@@ -1590,8 +2290,12 @@ fun NeoSettingsScreen(
                         Text("Rekor", fontSize = 11.sp, color = Color(0xFF94A3B8))
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("${journals.size}", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Color(0xFF34D399))
-                        Text("Catatan", fontSize = 11.sp, color = Color(0xFF94A3B8))
+                        Text("$fastHistoryCount", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Color(0xFF34D399))
+                        Text("Sesi Puasa", fontSize = 11.sp, color = Color(0xFF94A3B8))
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("${journals.size}", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Color(0xFF38BDF8))
+                        Text("Jurnal", fontSize = 11.sp, color = Color(0xFF94A3B8))
                     }
                 }
             }
@@ -1599,7 +2303,7 @@ fun NeoSettingsScreen(
 
         // Penyesuaian Tanggal Mulai Streak
         Card(
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF111827)),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF101726)),
             border = BorderStroke(1.dp, Color(0xFF1E293B)),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth()
@@ -1610,11 +2314,6 @@ fun NeoSettingsScreen(
                     Spacer(Modifier.width(8.dp))
                     Text("Sesuaikan Hari Mulai Streak", fontWeight = FontWeight.Bold, color = Color.White)
                 }
-                Text(
-                    "Sudah mulai NoFap sebelum instal aplikasi? Masukkan jumlah hari yang sudah dilewati agar kalender dan timer otomatis menyesuaikan.",
-                    fontSize = 12.sp,
-                    color = Color(0xFF94A3B8)
-                )
                 OutlinedTextField(
                     value = daysBackInput,
                     onValueChange = { if (it.length <= 4 && it.all { ch -> ch.isDigit() }) daysBackInput = it },
@@ -1642,7 +2341,7 @@ fun NeoSettingsScreen(
 
         // Pengaturan Kunci Privasi PIN
         Card(
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF111827)),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF101726)),
             border = BorderStroke(1.dp, Color(0xFF1E293B)),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth()
@@ -1681,7 +2380,7 @@ fun NeoSettingsScreen(
 
         // Pengaturan Pengingat Harian
         Card(
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF111827)),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF101726)),
             border = BorderStroke(1.dp, Color(0xFF1E293B)),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth()
@@ -1712,7 +2411,7 @@ fun NeoSettingsScreen(
                 shape = RoundedCornerShape(14.dp),
                 border = BorderStroke(1.dp, Color(0xFF1E293B)),
                 colors = CardDefaults.cardColors(
-                    containerColor = if (unlocked) Color(0xFF111827) else Color(0xFF0B101D)
+                    containerColor = if (unlocked) Color(0xFF101726) else Color(0xFF0A0F1C)
                 )
             ) {
                 Row(
@@ -1741,6 +2440,30 @@ fun NeoSettingsScreen(
             }
         }
     }
+}
+
+fun getWetonInfo(year: Int, monthZeroBased: Int, day: Int): WetonInfo {
+    val anchor = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        clear()
+        set(1945, Calendar.AUGUST, 17, 12, 0, 0)
+    }
+    val target = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        clear()
+        set(year, monthZeroBased, day, 12, 0, 0)
+    }
+    val diffDays = ((target.timeInMillis - anchor.timeInMillis) / 86_400_000.0).roundToInt()
+    val pasaranList = listOf("Legi", "Pahing", "Pon", "Wage", "Kliwon")
+    val pasaranNeptu = listOf(5, 9, 7, 4, 8)
+    val pasaranIdx = ((diffDays % 5) + 5) % 5
+
+    val dayOfWeek = target.get(Calendar.DAY_OF_WEEK)
+    val hariNames = listOf("", "Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu")
+    val hariNeptu = listOf(0, 5, 4, 3, 7, 8, 6, 9)
+
+    val hari = hariNames[dayOfWeek]
+    val pasaran = pasaranList[pasaranIdx]
+    val totalNeptu = hariNeptu[dayOfWeek] + pasaranNeptu[pasaranIdx]
+    return WetonInfo(hari = hari, pasaran = pasaran, neptu = totalNeptu)
 }
 
 fun getDateKey(millis: Long): String {
@@ -1801,6 +2524,42 @@ fun loadJournals(json: String): List<JournalEntry> {
                 dateDisplay = obj.optString("dateDisplay", obj.optString("date", formatDate(idVal))),
                 mood = obj.getString("mood"),
                 note = obj.getString("note")
+            )
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
+
+fun saveFastSessions(list: List<FastSession>): String {
+    val arr = JSONArray()
+    list.forEach {
+        val obj = JSONObject()
+        obj.put("id", it.id)
+        obj.put("dateKey", it.dateKey)
+        obj.put("dateDisplay", it.dateDisplay)
+        obj.put("type", it.type)
+        obj.put("realHours", it.realHours)
+        obj.put("equivHours", it.equivHours)
+        obj.put("stemCellUnlocked", it.stemCellUnlocked)
+        arr.put(obj)
+    }
+    return arr.toString()
+}
+
+fun loadFastSessions(json: String): List<FastSession> {
+    return try {
+        val arr = JSONArray(json)
+        (0 until arr.length()).map { i ->
+            val obj = arr.getJSONObject(i)
+            FastSession(
+                id = obj.getLong("id"),
+                dateKey = obj.getString("dateKey"),
+                dateDisplay = obj.getString("dateDisplay"),
+                type = obj.getString("type"),
+                realHours = obj.getDouble("realHours"),
+                equivHours = obj.getDouble("equivHours"),
+                stemCellUnlocked = obj.getBoolean("stemCellUnlocked")
             )
         }
     } catch (_: Exception) {
