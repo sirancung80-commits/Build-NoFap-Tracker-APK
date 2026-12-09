@@ -12,13 +12,26 @@ android {
         applicationId = "com.nofap.neo"
         minSdk = 21
         targetSdk = 36
-        versionCode = 2
-        versionName = "2.0.0"
+        versionCode = 4
+        versionName = "3.0.0"
         multiDexEnabled = true
     }
 
+    signingConfigs {
+        create("neoKey") {
+            storeFile = file("neo-signing.jks")
+            storePassword = "nofapneo2026"
+            keyAlias = "nofapneo"
+            keyPassword = "nofapneo2026"
+        }
+    }
+
     buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("neoKey")
+        }
         release {
+            signingConfig = signingConfigs.getByName("neoKey")
             isMinifyEnabled = false
             isShrinkResources = false
             proguardFiles(
@@ -57,7 +70,6 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.multidex:multidex:2.0.1")
 
-    // Jetpack Compose UI & Material 3
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
@@ -65,16 +77,13 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.navigation:navigation-compose:2.8.2")
 
-    // Animasi & Grafis Modern
     implementation("com.airbnb.android:lottie-compose:6.5.2")
     implementation("io.coil-kt:coil-compose:2.7.0")
 
-    // Mesin Audio Media3 ExoPlayer (Menambah kapabilitas media & ukuran APK)
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-ui:1.4.1")
     implementation("androidx.media3:media3-session:1.4.1")
 
-    // Background Scheduler, Database & Keamanan
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
