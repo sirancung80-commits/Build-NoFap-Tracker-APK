@@ -41,9 +41,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -93,6 +96,7 @@ data class FastSession(
 )
 
 data class NeoRank(
+    val id: Int,
     val name: String,
     val minDays: Int,
     val badgeColor: Color
@@ -104,6 +108,27 @@ data class WetonInfo(
     val neptu: Int
 )
 
+val ALL_NEO_RANKS = listOf(
+    NeoRank(0, "Clown", 0, Color(0xFFF87171)),
+    NeoRank(1, "Noob", 1, Color(0xFF94A3B8)),
+    NeoRank(2, "Novice", 3, Color(0xFF2DD4BF)),
+    NeoRank(3, "Average", 7, Color(0xFF38BDF8)),
+    NeoRank(4, "Advanced", 15, Color(0xFF34D399)),
+    NeoRank(5, "Sigma", 30, Color(0xFFA78BFA)),
+    NeoRank(6, "Chad", 45, Color(0xFF60A5FA)),
+    NeoRank(7, "Absolute Chad", 60, Color(0xFFFBBF24)),
+    NeoRank(8, "Giga Chad", 120, Color(0xFFF59E0B)),
+    NeoRank(9, "Absolute Giga Chad", 365, Color(0xFFE879F9))
+)
+
+fun getRankForDays(days: Int): NeoRank {
+    return ALL_NEO_RANKS.lastOrNull { days >= it.minDays } ?: ALL_NEO_RANKS.first()
+}
+
+fun getNextRankForDays(days: Int): NeoRank? {
+    return ALL_NEO_RANKS.firstOrNull { it.minDays > days }
+}
+
 class DailyReminderWorker(
     appContext: Context,
     workerParams: WorkerParameters
@@ -113,11 +138,12 @@ class DailyReminderWorker(
         val prefs = applicationContext.getSharedPreferences("nofap_neo_prefs", Context.MODE_PRIVATE)
         val startTime = prefs.getLong("start_time", System.currentTimeMillis())
         val elapsedDays = ((System.currentTimeMillis() - startTime).coerceAtLeast(0L) / 86_400_000L).toInt()
+        val rank = getRankForDays(elapsedDays)
 
         sendReminderNotification(
             applicationContext,
-            "NoFap Neo • Hari ke-$elapsedDays",
-            "Jaga fokus, pantau weton harian, dan pertahankan streak bersihmu."
+            "NoFap Neo • Hari ke-$elapsedDays (${rank.name})",
+            "Jaga fokus, pantau weton harian, dan naikkan rank menuju Giga Chad!"
         )
         return Result.success()
     }
@@ -170,6 +196,294 @@ class MainActivity : ComponentActivity() {
             )
             MaterialTheme(colorScheme = darkColors) {
                 NoFapNeoRoot()
+            }
+        }
+    }
+}
+
+@Composable
+fun RankAvatar(
+    rankId: Int,
+    modifier: Modifier = Modifier,
+    borderColor: Color = Color(0xFF334155),
+    borderWidth: Float = 2f
+) {
+    Canvas(
+        modifier = modifier
+            .clip(CircleShape)
+            .border(borderWidth.dp, borderColor, CircleShape)
+    ) {
+        val w = size.width
+        val h = size.height
+        val cx = w * 0.5f
+        val cy = h * 0.5f
+
+        when (rankId) {
+            0 -> {
+                // 0: Clown (0+ Days)
+                drawRect(color = Color(0xFF7F1D1D))
+                // Rambut pelangi
+                drawCircle(color = Color(0xFFEF4444), radius = w * 0.16f, center = Offset(w * 0.24f, h * 0.34f))
+                drawCircle(color = Color(0xFFFBBF24), radius = w * 0.16f, center = Offset(w * 0.36f, h * 0.22f))
+                drawCircle(color = Color(0xFF10B981), radius = w * 0.16f, center = Offset(w * 0.64f, h * 0.22f))
+                drawCircle(color = Color(0xFF3B82F6), radius = w * 0.16f, center = Offset(w * 0.76f, h * 0.34f))
+                // Wajah putih badut
+                drawOval(
+                    color = Color(0xFFF8FAFC),
+                    topLeft = Offset(w * 0.28f, h * 0.26f),
+                    size = Size(w * 0.44f, h * 0.54f)
+                )
+                // Mata & alis
+                drawCircle(color = Color(0xFF0F172A), radius = w * 0.035f, center = Offset(w * 0.42f, h * 0.45f))
+                drawCircle(color = Color(0xFF0F172A), radius = w * 0.035f, center = Offset(w * 0.58f, h * 0.45f))
+                // Hidung merah bulat
+                drawCircle(color = Color(0xFFDC2626), radius = w * 0.075f, center = Offset(cx, h * 0.54f))
+                // Senyum lebar merah
+                drawArc(
+                    color = Color(0xFFDC2626),
+                    startAngle = 15f,
+                    sweepAngle = 150f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.36f, h * 0.54f),
+                    size = Size(w * 0.28f, h * 0.16f),
+                    style = Stroke(width = w * 0.04f, cap = StrokeCap.Round)
+                )
+            }
+            1 -> {
+                // 1: Noob (1+ Days) - Wojak kacamata panik
+                drawRect(color = Color(0xFFF1F5F9))
+                drawOval(
+                    color = Color(0xFFE2E8F0),
+                    topLeft = Offset(w * 0.27f, h * 0.20f),
+                    size = Size(w * 0.46f, h * 0.62f)
+                )
+                drawOval(
+                    color = Color(0xFF0F172A),
+                    topLeft = Offset(w * 0.27f, h * 0.20f),
+                    size = Size(w * 0.46f, h * 0.62f),
+                    style = Stroke(width = w * 0.03f)
+                )
+                // Kacamata kotak
+                drawRect(
+                    color = Color(0xFF0F172A),
+                    topLeft = Offset(w * 0.32f, h * 0.40f),
+                    size = Size(w * 0.15f, h * 0.10f),
+                    style = Stroke(width = w * 0.025f)
+                )
+                drawRect(
+                    color = Color(0xFF0F172A),
+                    topLeft = Offset(w * 0.53f, h * 0.40f),
+                    size = Size(w * 0.15f, h * 0.10f),
+                    style = Stroke(width = w * 0.025f)
+                )
+                drawLine(Color(0xFF0F172A), Offset(w * 0.47f, h * 0.45f), Offset(w * 0.53f, h * 0.45f), w * 0.025f)
+                // Mulut teriak/panik
+                drawOval(
+                    color = Color(0xFF0F172A),
+                    topLeft = Offset(w * 0.41f, h * 0.58f),
+                    size = Size(w * 0.18f, h * 0.14f)
+                )
+            }
+            2 -> {
+                // 2: Novice (3+ Days) - Mulai tenang
+                drawRect(color = Color(0xFFE2E8F0))
+                drawOval(
+                    color = Color(0xFFF8FAFC),
+                    topLeft = Offset(w * 0.27f, h * 0.20f),
+                    size = Size(w * 0.46f, h * 0.62f)
+                )
+                drawOval(
+                    color = Color(0xFF0F172A),
+                    topLeft = Offset(w * 0.27f, h * 0.20f),
+                    size = Size(w * 0.46f, h * 0.62f),
+                    style = Stroke(width = w * 0.03f)
+                )
+                drawCircle(Color(0xFF0F172A), w * 0.03f, Offset(w * 0.41f, h * 0.45f))
+                drawCircle(Color(0xFF0F172A), w * 0.03f, Offset(w * 0.59f, h * 0.45f))
+                drawArc(
+                    color = Color(0xFF0F172A),
+                    startAngle = 15f,
+                    sweepAngle = 150f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.40f, h * 0.56f),
+                    size = Size(w * 0.20f, h * 0.10f),
+                    style = Stroke(width = w * 0.03f, cap = StrokeCap.Round)
+                )
+            }
+            3 -> {
+                // 3: Average (7+ Days) - Profil pria pirang klasik
+                drawRect(color = Color(0xFFF8FAFC))
+                // Kaos hitam
+                drawPath(
+                    Path().apply {
+                        moveTo(w * 0.22f, h * 0.95f)
+                        lineTo(w * 0.34f, h * 0.72f)
+                        lineTo(w * 0.66f, h * 0.72f)
+                        lineTo(w * 0.78f, h * 0.95f)
+                        close()
+                    },
+                    color = Color(0xFF0F172A)
+                )
+                // Wajah & rahang
+                drawOval(
+                    color = Color(0xFFFDE68A),
+                    topLeft = Offset(w * 0.31f, h * 0.25f),
+                    size = Size(w * 0.38f, h * 0.50f)
+                )
+                // Rambut pirang rapi
+                drawArc(
+                    color = Color(0xFFD97706),
+                    startAngle = 180f,
+                    sweepAngle = 180f,
+                    useCenter = true,
+                    topLeft = Offset(w * 0.29f, h * 0.16f),
+                    size = Size(w * 0.42f, h * 0.28f)
+                )
+                drawCircle(Color(0xFF1E3A8A), w * 0.028f, Offset(w * 0.41f, h * 0.46f))
+            }
+            4 -> {
+                // 4: Advanced (15+ Days) - Profil Chad pirang berewok tebal (seperti di screenshot!)
+                drawRect(color = Color(0xFFF8FAFC))
+                // Baju hitam
+                drawPath(
+                    Path().apply {
+                        moveTo(w * 0.20f, h * 0.95f)
+                        lineTo(w * 0.34f, h * 0.74f)
+                        lineTo(w * 0.68f, h * 0.74f)
+                        lineTo(w * 0.80f, h * 0.95f)
+                        close()
+                    },
+                    color = Color(0xFF0F172A)
+                )
+                // Kepala & kulit
+                drawOval(
+                    color = Color(0xFFFEF3C7),
+                    topLeft = Offset(w * 0.30f, h * 0.22f),
+                    size = Size(w * 0.40f, h * 0.52f)
+                )
+                // Rambut pirang undercut
+                drawPath(
+                    Path().apply {
+                        moveTo(w * 0.28f, h * 0.38f)
+                        cubicTo(w * 0.28f, h * 0.16f, w * 0.72f, h * 0.16f, w * 0.72f, h * 0.38f)
+                        lineTo(w * 0.62f, h * 0.34f)
+                        lineTo(w * 0.32f, h * 0.34f)
+                        close()
+                    },
+                    color = Color(0xFFEAB308)
+                )
+                // Berewok tebal pirang
+                drawArc(
+                    color = Color(0xFFCA8A04),
+                    startAngle = 0f,
+                    sweepAngle = 180f,
+                    useCenter = true,
+                    topLeft = Offset(w * 0.30f, h * 0.45f),
+                    size = Size(w * 0.38f, h * 0.32f)
+                )
+                drawCircle(Color(0xFF0284C7), w * 0.03f, Offset(w * 0.40f, h * 0.43f))
+            }
+            5, 6, 7, 8 -> {
+                // 5-8: Sigma / Chad / Absolute Chad / Giga Chad (Monokrom maskulin berkarisma)
+                val bgShade = when (rankId) {
+                    5 -> Color(0xFF1E293B)
+                    6 -> Color(0xFF334155)
+                    7 -> Color(0xFF0F172A)
+                    else -> Color(0xFF18181B)
+                }
+                drawRect(color = bgShade)
+                // Aura cahaya belakang untuk Giga Chad
+                if (rankId >= 7) {
+                    drawCircle(
+                        brush = Brush.radialGradient(listOf(Color(0xFFFBBF24).copy(alpha = 0.45f), Color.Transparent)),
+                        radius = w * 0.48f,
+                        center = Offset(cx, cy)
+                    )
+                }
+                // Bahu & dada monokrom
+                drawPath(
+                    Path().apply {
+                        moveTo(w * 0.14f, h * 0.96f)
+                        lineTo(w * 0.28f, h * 0.68f)
+                        lineTo(w * 0.72f, h * 0.68f)
+                        lineTo(w * 0.86f, h * 0.96f)
+                        close()
+                    },
+                    brush = Brush.verticalGradient(listOf(Color(0xFF94A3B8), Color(0xFF334155)))
+                )
+                // Wajah rahang tegas monokrom
+                drawPath(
+                    Path().apply {
+                        moveTo(w * 0.34f, h * 0.24f)
+                        lineTo(w * 0.66f, h * 0.24f)
+                        lineTo(w * 0.64f, h * 0.56f)
+                        lineTo(w * 0.50f, h * 0.68f)
+                        lineTo(w * 0.36f, h * 0.56f)
+                        close()
+                    },
+                    brush = Brush.linearGradient(listOf(Color(0xFFE2E8F0), Color(0xFF64748B)))
+                )
+                // Rambut gelap tebal
+                drawArc(
+                    color = Color(0xFF090D16),
+                    startAngle = 180f,
+                    sweepAngle = 180f,
+                    useCenter = true,
+                    topLeft = Offset(w * 0.32f, h * 0.15f),
+                    size = Size(w * 0.36f, h * 0.22f)
+                )
+                // Mata tajam & senyum percaya diri
+                drawLine(Color(0xFF090D16), Offset(w * 0.39f, h * 0.41f), Offset(w * 0.46f, h * 0.42f), w * 0.03f)
+                drawLine(Color(0xFF090D16), Offset(w * 0.54f, h * 0.42f), Offset(w * 0.61f, h * 0.41f), w * 0.03f)
+                if (rankId >= 6) {
+                    drawArc(
+                        color = Color.White,
+                        startAngle = 15f,
+                        sweepAngle = 150f,
+                        useCenter = false,
+                        topLeft = Offset(w * 0.42f, h * 0.51f),
+                        size = Size(w * 0.16f, h * 0.08f),
+                        style = Stroke(width = w * 0.025f, cap = StrokeCap.Round)
+                    )
+                }
+            }
+            else -> {
+                // 9: Absolute Giga Chad (365+ Days) - Kosmik Galaksi Ungu-Emas
+                drawRect(
+                    brush = Brush.radialGradient(
+                        listOf(Color(0xFF581C87), Color(0xFF1E1B4B), Color(0xFF090D16))
+                    )
+                )
+                // Bintang kosmik
+                drawCircle(Color(0xFFFDE047), w * 0.02f, Offset(w * 0.22f, h * 0.25f))
+                drawCircle(Color(0xFF38BDF8), w * 0.025f, Offset(w * 0.78f, h * 0.28f))
+                drawCircle(Color.White, w * 0.018f, Offset(w * 0.25f, h * 0.72f))
+                drawCircle(Color(0xFFF472B6), w * 0.022f, Offset(w * 0.76f, h * 0.68f))
+                // Siluet legendaris bercahaya emas
+                drawPath(
+                    Path().apply {
+                        moveTo(w * 0.16f, h * 0.96f)
+                        lineTo(w * 0.30f, h * 0.66f)
+                        lineTo(w * 0.70f, h * 0.66f)
+                        lineTo(w * 0.84f, h * 0.96f)
+                        close()
+                    },
+                    brush = Brush.verticalGradient(listOf(Color(0xFFE2E8F0), Color(0xFF6366F1)))
+                )
+                drawPath(
+                    Path().apply {
+                        moveTo(w * 0.35f, h * 0.24f)
+                        lineTo(w * 0.65f, h * 0.24f)
+                        lineTo(w * 0.63f, h * 0.55f)
+                        lineTo(w * 0.50f, h * 0.66f)
+                        lineTo(w * 0.37f, h * 0.55f)
+                        close()
+                    },
+                    brush = Brush.verticalGradient(listOf(Color(0xFFF8FAFC), Color(0xFFA5B4FC)))
+                )
+                // Mata bercahaya emas kosmik
+                drawCircle(Color(0xFFFBBF24), w * 0.032f, Offset(w * 0.43f, h * 0.42f))
+                drawCircle(Color(0xFFFBBF24), w * 0.032f, Offset(w * 0.57f, h * 0.42f))
             }
         }
     }
@@ -304,6 +618,8 @@ fun NoFapNeoApp(
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("nofap_neo_prefs", Context.MODE_PRIVATE) }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -415,300 +731,385 @@ fun NoFapNeoApp(
     val isCheckedInToday = checkedInDates.contains(todayKey)
     val hasJournaledToday = journals.any { it.dateKey == todayKey }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet(
+                drawerContainerColor = Color(0xFF141821),
+                modifier = Modifier.width(295.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        NoFapNeoLogo(modifier = Modifier.size(32.dp))
+                        NoFapNeoLogo(modifier = Modifier.size(34.dp))
                         Spacer(Modifier.width(10.dp))
                         Column {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("NoFap Neo", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
-                                Spacer(Modifier.width(6.dp))
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = Color(0xFF38BDF8).copy(alpha = 0.18f)
-                                ) {
-                                    Text(
-                                        "LVL $currentLevel",
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF38BDF8)
-                                    )
-                                }
-                            }
-                            Text(
-                                "${todayWeton.hari} ${todayWeton.pasaran} • ${currentRank.name}",
-                                fontSize = 11.sp,
-                                color = currentRank.badgeColor,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Text("Tingkatan NoFap Neo", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = Color.White)
+                            Text("Hari Aktif: $elapsedDays Hari", fontSize = 12.sp, color = Color(0xFF34D399))
                         }
                     }
-                },
-                actions = {
-                    FilledTonalButton(
-                        onClick = { showPanicModal = true },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = Color(0xFFEF4444).copy(alpha = 0.22f),
-                            contentColor = Color(0xFFFCA5A5)
-                        ),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.padding(end = 8.dp)
-                    ) {
-                        Icon(Icons.Rounded.SelfImprovement, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Darurat", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+
+                    HorizontalDivider(color = Color(0xFF262D3D))
+
+                    ALL_NEO_RANKS.forEach { rankItem ->
+                        val isUnlocked = elapsedDays >= rankItem.minDays
+                        val isCurrent = currentRank.id == rankItem.id
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    if (isCurrent) rankItem.badgeColor.copy(alpha = 0.16f)
+                                    else Color.Transparent
+                                )
+                                .border(
+                                    width = if (isCurrent) 1.2.dp else 0.dp,
+                                    color = if (isCurrent) rankItem.badgeColor else Color.Transparent,
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RankAvatar(
+                                rankId = rankItem.id,
+                                modifier = Modifier.size(48.dp),
+                                borderColor = if (isUnlocked) rankItem.badgeColor else Color(0xFF334155),
+                                borderWidth = if (isCurrent) 2.5f else 1.5f
+                            )
+                            Spacer(Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = rankItem.name,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isUnlocked) Color.White else Color(0xFF94A3B8)
+                                )
+                                Text(
+                                    text = "${rankItem.minDays}+ Days",
+                                    fontSize = 12.sp,
+                                    color = if (isCurrent) rankItem.badgeColor else Color(0xFF94A3B8)
+                                )
+                            }
+                            if (isCurrent) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = rankItem.badgeColor
+                                ) {
+                                    Text(
+                                        "AKTIF",
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color(0xFF060A13)
+                                    )
+                                }
+                            } else if (!isUnlocked) {
+                                Icon(
+                                    Icons.Rounded.Lock,
+                                    contentDescription = null,
+                                    tint = Color(0xFF475569),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color(0xFF060A13),
-                    titleContentColor = Color.White
-                )
-            )
-        },
-        bottomBar = {
-            NavigationBar(containerColor = Color(0xFF0B1120)) {
-                val items = listOf(
-                    Triple("Status", Icons.Rounded.LocalFireDepartment, 0),
-                    Triple("Puasa", Icons.Rounded.Whatshot, 1),
-                    Triple("Kalender", Icons.Rounded.CalendarMonth, 2),
-                    Triple("Jurnal", Icons.Rounded.EditNote, 3),
-                    Triple("Neo", Icons.Rounded.Security, 4)
-                )
-                items.forEach { (label, icon, index) ->
-                    NavigationBarItem(
-                        selected = selectedTab == index,
-                        onClick = {
-                            showPanicModal = false
-                            selectedTab = index
-                        },
-                        icon = { Icon(icon, contentDescription = label) },
-                        label = { Text(label, fontSize = 11.sp) }
-                    )
                 }
             }
         }
-    ) { padding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color(0xFF060A13))
-                .padding(padding)
-        ) {
-            if (showPanicModal) {
-                PanicScreen(
-                    onClose = { showPanicModal = false },
-                    onExerciseComplete = {
-                        if (!panicCompletedToday) {
-                            panicCompletedToday = true
-                            bonusXp += 40
-                            prefs.edit()
-                                .putString("panic_done_date", todayKey)
-                                .putInt("bonus_xp", bonusXp)
-                                .apply()
+    ) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    navigationIcon = {
+                        IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                            Icon(Icons.Rounded.Menu, contentDescription = "Daftar Rank", tint = Color.White)
                         }
-                    }
+                    },
+                    title = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("NO FAP NEO", fontWeight = FontWeight.Black, fontSize = 17.sp, letterSpacing = 0.8.sp)
+                                    Spacer(Modifier.width(6.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = Color(0xFF38BDF8).copy(alpha = 0.18f)
+                                    ) {
+                                        Text(
+                                            "LVL $currentLevel",
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF38BDF8)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    "${todayWeton.hari} ${todayWeton.pasaran} • ${currentRank.name}",
+                                    fontSize = 11.sp,
+                                    color = currentRank.badgeColor,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    },
+                    actions = {
+                        FilledTonalButton(
+                            onClick = { showPanicModal = true },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = Color(0xFFEF4444).copy(alpha = 0.22f),
+                                contentColor = Color(0xFFFCA5A5)
+                            ),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.padding(end = 8.dp)
+                        ) {
+                            Icon(Icons.Rounded.Warning, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Darurat", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color(0xFF060A13),
+                        titleContentColor = Color.White
+                    )
                 )
-            } else {
-                when (selectedTab) {
-                    0 -> StatusScreen(
-                        elapsedMs = elapsedMs,
-                        bestStreakMs = bestStreakMs,
-                        resetCount = resetCount,
-                        rank = currentRank,
-                        level = currentLevel,
-                        levelProgress = levelProgress,
-                        todayWeton = todayWeton,
-                        fastingActive = fastingActive,
-                        fastingType = fastingType,
-                        fastingStartTime = fastingStartTime,
-                        currentTime = currentTime,
-                        isCheckedInToday = isCheckedInToday,
-                        hasJournaledToday = hasJournaledToday,
-                        panicCompletedToday = panicCompletedToday,
-                        onQuickCheckIn = {
-                            if (!isCheckedInToday) {
-                                val updated = checkedInDates + todayKey
+            },
+            bottomBar = {
+                NavigationBar(containerColor = Color(0xFF0B1120)) {
+                    val items = listOf(
+                        Triple("Home", Icons.Rounded.Home, 0),
+                        Triple("Puasa", Icons.Rounded.Whatshot, 1),
+                        Triple("Kalender", Icons.Rounded.CalendarMonth, 2),
+                        Triple("Jurnal", Icons.Rounded.EditNote, 3),
+                        Triple("Neo", Icons.Rounded.Security, 4)
+                    )
+                    items.forEach { (label, icon, index) ->
+                        NavigationBarItem(
+                            selected = selectedTab == index,
+                            onClick = {
+                                showPanicModal = false
+                                selectedTab = index
+                            },
+                            icon = { Icon(icon, contentDescription = label) },
+                            label = { Text(label, fontSize = 11.sp) }
+                        )
+                    }
+                }
+            }
+        ) { padding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF060A13))
+                    .padding(padding)
+            ) {
+                if (showPanicModal) {
+                    PanicScreen(
+                        onClose = { showPanicModal = false },
+                        onExerciseComplete = {
+                            if (!panicCompletedToday) {
+                                panicCompletedToday = true
+                                bonusXp += 40
+                                prefs.edit()
+                                    .putString("panic_done_date", todayKey)
+                                    .putInt("bonus_xp", bonusXp)
+                                    .apply()
+                            }
+                        }
+                    )
+                } else {
+                    when (selectedTab) {
+                        0 -> StatusScreen(
+                            elapsedMs = elapsedMs,
+                            bestStreakMs = bestStreakMs,
+                            resetCount = resetCount,
+                            rank = currentRank,
+                            level = currentLevel,
+                            levelProgress = levelProgress,
+                            todayWeton = todayWeton,
+                            fastingActive = fastingActive,
+                            fastingType = fastingType,
+                            fastingStartTime = fastingStartTime,
+                            currentTime = currentTime,
+                            isCheckedInToday = isCheckedInToday,
+                            hasJournaledToday = hasJournaledToday,
+                            panicCompletedToday = panicCompletedToday,
+                            onOpenRankDrawer = { scope.launch { drawerState.open() } },
+                            onQuickCheckIn = {
+                                if (!isCheckedInToday) {
+                                    val updated = checkedInDates + todayKey
+                                    checkedInDates = updated
+                                    prefs.edit().putStringSet("checked_in_dates", updated).apply()
+                                    triggerShortHaptic(context)
+                                }
+                            },
+                            onOpenPanic = { showPanicModal = true },
+                            onNavigateTab = { selectedTab = it },
+                            onReset = { triggerReason ->
+                                val now = System.currentTimeMillis()
+                                val dKey = getDateKey(now)
+                                startTime = now
+                                resetCount += 1
+                                val updatedRelapses = relapseDates + dKey
+                                relapseDates = updatedRelapses
+                                prefs.edit()
+                                    .putLong("start_time", now)
+                                    .putInt("reset_count", resetCount)
+                                    .putStringSet("relapse_dates", updatedRelapses)
+                                    .apply()
+
+                                val noteText = if (triggerReason.isNotBlank()) "Pemicu: $triggerReason" else "Reset ke Clown tercatat."
+                                val newEntry = JournalEntry(
+                                    id = now,
+                                    dateKey = dKey,
+                                    dateDisplay = formatDate(now),
+                                    mood = "Evaluasi Reset",
+                                    note = noteText
+                                )
+                                val updated = listOf(newEntry) + journals
+                                journals = updated
+                                prefs.edit().putString("journals", saveJournals(updated)).apply()
+                            }
+                        )
+                        1 -> FastingScreen(
+                            currentTime = currentTime,
+                            fastingActive = fastingActive,
+                            fastingType = fastingType,
+                            fastingStartTime = fastingStartTime,
+                            fastHistory = fastHistory,
+                            onSelectType = { newType ->
+                                if (!fastingActive) {
+                                    fastingType = newType
+                                    prefs.edit().putString("fasting_type", newType).apply()
+                                }
+                            },
+                            onStartFast = {
+                                val now = System.currentTimeMillis()
+                                fastingActive = true
+                                fastingStartTime = now
+                                prefs.edit()
+                                    .putBoolean("fasting_active", true)
+                                    .putLong("fasting_start", now)
+                                    .apply()
+                                triggerShortHaptic(context)
+                            },
+                            onStopFast = {
+                                val now = System.currentTimeMillis()
+                                val realMs = (now - fastingStartTime).coerceAtLeast(0L)
+                                val realHours = realMs / 3_600_000.0
+                                val mult = if (fastingType == "DRY") 3.0 else 1.0
+                                val equivHours = realHours * mult
+                                val stemUnlocked = equivHours >= 72.0
+                                val dKey = getDateKey(now)
+
+                                if (realMs >= 60_000L) {
+                                    val session = FastSession(
+                                        id = now,
+                                        dateKey = dKey,
+                                        dateDisplay = formatDate(now),
+                                        type = fastingType,
+                                        realHours = realHours,
+                                        equivHours = equivHours,
+                                        stemCellUnlocked = stemUnlocked
+                                    )
+                                    val updatedHist = listOf(session) + fastHistory
+                                    fastHistory = updatedHist
+                                    val updatedDates = fastingDates + dKey
+                                    fastingDates = updatedDates
+                                    prefs.edit()
+                                        .putString("fast_history", saveFastSessions(updatedHist))
+                                        .putStringSet("fasting_dates", updatedDates)
+                                        .apply()
+                                }
+
+                                fastingActive = false
+                                fastingStartTime = 0L
+                                prefs.edit()
+                                    .putBoolean("fasting_active", false)
+                                    .putLong("fasting_start", 0L)
+                                    .apply()
+                                triggerShortHaptic(context)
+                            },
+                            onDeleteFast = { id ->
+                                val updatedHist = fastHistory.filterNot { it.id == id }
+                                fastHistory = updatedHist
+                                prefs.edit().putString("fast_history", saveFastSessions(updatedHist)).apply()
+                            }
+                        )
+                        2 -> CalendarScreen(
+                            startTime = startTime,
+                            currentTime = currentTime,
+                            checkedInDates = checkedInDates,
+                            fastingDates = fastingDates,
+                            relapseDates = relapseDates,
+                            journals = journals,
+                            onToggleCheckIn = { dateKey ->
+                                val updated = if (checkedInDates.contains(dateKey)) {
+                                    checkedInDates - dateKey
+                                } else {
+                                    checkedInDates + dateKey
+                                }
                                 checkedInDates = updated
                                 prefs.edit().putStringSet("checked_in_dates", updated).apply()
                                 triggerShortHaptic(context)
                             }
-                        },
-                        onOpenPanic = { showPanicModal = true },
-                        onNavigateTab = { selectedTab = it },
-                        onReset = { triggerReason ->
-                            val now = System.currentTimeMillis()
-                            val dKey = getDateKey(now)
-                            startTime = now
-                            resetCount += 1
-                            val updatedRelapses = relapseDates + dKey
-                            relapseDates = updatedRelapses
-                            prefs.edit()
-                                .putLong("start_time", now)
-                                .putInt("reset_count", resetCount)
-                                .putStringSet("relapse_dates", updatedRelapses)
-                                .apply()
-
-                            val noteText = if (triggerReason.isNotBlank()) "Pemicu: $triggerReason" else "Reset tercatat di sistem."
-                            val newEntry = JournalEntry(
-                                id = now,
-                                dateKey = dKey,
-                                dateDisplay = formatDate(now),
-                                mood = "Evaluasi Reset",
-                                note = noteText
-                            )
-                            val updated = listOf(newEntry) + journals
-                            journals = updated
-                            prefs.edit().putString("journals", saveJournals(updated)).apply()
-                        }
-                    )
-                    1 -> FastingScreen(
-                        currentTime = currentTime,
-                        fastingActive = fastingActive,
-                        fastingType = fastingType,
-                        fastingStartTime = fastingStartTime,
-                        fastHistory = fastHistory,
-                        onSelectType = { newType ->
-                            if (!fastingActive) {
-                                fastingType = newType
-                                prefs.edit().putString("fasting_type", newType).apply()
+                        )
+                        3 -> JournalScreen(
+                            journals = journals,
+                            onAddJournal = { mood, note ->
+                                val now = System.currentTimeMillis()
+                                val dKey = getDateKey(now)
+                                val updated = listOf(
+                                    JournalEntry(now, dKey, formatDate(now), mood, note)
+                                ) + journals
+                                journals = updated
+                                prefs.edit().putString("journals", saveJournals(updated)).apply()
+                            },
+                            onDeleteJournal = { id ->
+                                val updated = journals.filterNot { it.id == id }
+                                journals = updated
+                                prefs.edit().putString("journals", saveJournals(updated)).apply()
                             }
-                        },
-                        onStartFast = {
-                            val now = System.currentTimeMillis()
-                            fastingActive = true
-                            fastingStartTime = now
-                            prefs.edit()
-                                .putBoolean("fasting_active", true)
-                                .putLong("fasting_start", now)
-                                .apply()
-                            triggerShortHaptic(context)
-                        },
-                        onStopFast = {
-                            val now = System.currentTimeMillis()
-                            val realMs = (now - fastingStartTime).coerceAtLeast(0L)
-                            val realHours = realMs / 3_600_000.0
-                            val mult = if (fastingType == "DRY") 3.0 else 1.0
-                            val equivHours = realHours * mult
-                            val stemUnlocked = equivHours >= 72.0
-                            val dKey = getDateKey(now)
-
-                            if (realMs >= 60_000L) {
-                                val session = FastSession(
-                                    id = now,
-                                    dateKey = dKey,
-                                    dateDisplay = formatDate(now),
-                                    type = fastingType,
-                                    realHours = realHours,
-                                    equivHours = equivHours,
-                                    stemCellUnlocked = stemUnlocked
-                                )
-                                val updatedHist = listOf(session) + fastHistory
-                                fastHistory = updatedHist
-                                val updatedDates = fastingDates + dKey
-                                fastingDates = updatedDates
+                        )
+                        4 -> NeoSettingsScreen(
+                            elapsedDays = elapsedDays,
+                            bestStreakDays = (bestStreakMs / 86_400_000L).toInt(),
+                            fastHistoryCount = fastHistory.size,
+                            journals = journals,
+                            reminderEnabled = reminderEnabled,
+                            onToggleReminder = { enabled ->
+                                reminderEnabled = enabled
+                                prefs.edit().putBoolean("daily_reminder", enabled).apply()
+                            },
+                            savedPin = savedPin,
+                            onUpdatePin = onUpdatePin,
+                            onAdjustStartDays = { daysAgo ->
+                                val newStart = System.currentTimeMillis() - (daysAgo.coerceAtLeast(0) * 86_400_000L)
+                                startTime = newStart
+                                val newChecks = checkedInDates.toMutableSet()
+                                for (i in 0..daysAgo) {
+                                    newChecks.add(getDateKey(System.currentTimeMillis() - (i * 86_400_000L)))
+                                }
+                                checkedInDates = newChecks
                                 prefs.edit()
-                                    .putString("fast_history", saveFastSessions(updatedHist))
-                                    .putStringSet("fasting_dates", updatedDates)
+                                    .putLong("start_time", newStart)
+                                    .putStringSet("checked_in_dates", newChecks)
                                     .apply()
                             }
-
-                            fastingActive = false
-                            fastingStartTime = 0L
-                            prefs.edit()
-                                .putBoolean("fasting_active", false)
-                                .putLong("fasting_start", 0L)
-                                .apply()
-                            triggerShortHaptic(context)
-                        },
-                        onDeleteFast = { id ->
-                            val updatedHist = fastHistory.filterNot { it.id == id }
-                            fastHistory = updatedHist
-                            prefs.edit().putString("fast_history", saveFastSessions(updatedHist)).apply()
-                        }
-                    )
-                    2 -> CalendarScreen(
-                        startTime = startTime,
-                        currentTime = currentTime,
-                        checkedInDates = checkedInDates,
-                        fastingDates = fastingDates,
-                        relapseDates = relapseDates,
-                        journals = journals,
-                        onToggleCheckIn = { dateKey ->
-                            val updated = if (checkedInDates.contains(dateKey)) {
-                                checkedInDates - dateKey
-                            } else {
-                                checkedInDates + dateKey
-                            }
-                            checkedInDates = updated
-                            prefs.edit().putStringSet("checked_in_dates", updated).apply()
-                            triggerShortHaptic(context)
-                        }
-                    )
-                    3 -> JournalScreen(
-                        journals = journals,
-                        onAddJournal = { mood, note ->
-                            val now = System.currentTimeMillis()
-                            val dKey = getDateKey(now)
-                            val updated = listOf(
-                                JournalEntry(now, dKey, formatDate(now), mood, note)
-                            ) + journals
-                            journals = updated
-                            prefs.edit().putString("journals", saveJournals(updated)).apply()
-                        },
-                        onDeleteJournal = { id ->
-                            val updated = journals.filterNot { it.id == id }
-                            journals = updated
-                            prefs.edit().putString("journals", saveJournals(updated)).apply()
-                        }
-                    )
-                    4 -> NeoSettingsScreen(
-                        elapsedDays = elapsedDays,
-                        bestStreakDays = (bestStreakMs / 86_400_000L).toInt(),
-                        fastHistoryCount = fastHistory.size,
-                        journals = journals,
-                        reminderEnabled = reminderEnabled,
-                        onToggleReminder = { enabled ->
-                            reminderEnabled = enabled
-                            prefs.edit().putBoolean("daily_reminder", enabled).apply()
-                        },
-                        savedPin = savedPin,
-                        onUpdatePin = onUpdatePin,
-                        onAdjustStartDays = { daysAgo ->
-                            val newStart = System.currentTimeMillis() - (daysAgo.coerceAtLeast(0) * 86_400_000L)
-                            startTime = newStart
-                            val newChecks = checkedInDates.toMutableSet()
-                            for (i in 0..daysAgo) {
-                                newChecks.add(getDateKey(System.currentTimeMillis() - (i * 86_400_000L)))
-                            }
-                            checkedInDates = newChecks
-                            prefs.edit()
-                                .putLong("start_time", newStart)
-                                .putStringSet("checked_in_dates", newChecks)
-                                .apply()
-                        }
-                    )
+                        )
+                    }
                 }
             }
         }
-    }
-}
-
-fun getRankForDays(days: Int): NeoRank {
-    return when {
-        days >= 90 -> NeoRank("Neo Ascendant", 90, Color(0xFFFBBF24))
-        days >= 60 -> NeoRank("Legend", 60, Color(0xFFA78BFA))
-        days >= 30 -> NeoRank("Master", 30, Color(0xFF34D399))
-        days >= 14 -> NeoRank("Guardian", 14, Color(0xFF38BDF8))
-        days >= 7 -> NeoRank("Warrior", 7, Color(0xFF60A5FA))
-        days >= 3 -> NeoRank("Initiate", 3, Color(0xFF2DD4BF))
-        else -> NeoRank("Novice", 0, Color(0xFF94A3B8))
     }
 }
 
@@ -728,28 +1129,23 @@ fun StatusScreen(
     isCheckedInToday: Boolean,
     hasJournaledToday: Boolean,
     panicCompletedToday: Boolean,
+    onOpenRankDrawer: () -> Unit,
     onQuickCheckIn: () -> Unit,
     onOpenPanic: () -> Unit,
     onNavigateTab: (Int) -> Unit,
     onReset: (String) -> Unit
 ) {
     val totalSeconds = elapsedMs / 1000
-    val days = totalSeconds / 86400
+    val days = (totalSeconds / 86400).toInt()
     val hours = (totalSeconds % 86400) / 3600
     val minutes = (totalSeconds % 3600) / 60
     val seconds = totalSeconds % 60
 
-    val nextTargetDays = when {
-        days < 1 -> 1
-        days < 3 -> 3
-        days < 7 -> 7
-        days < 14 -> 14
-        days < 30 -> 30
-        days < 60 -> 60
-        days < 90 -> 90
-        else -> 365
-    }
-    val progress = (elapsedMs.toFloat() / (nextTargetDays * 86_400_000f)).coerceIn(0f, 1f)
+    val nextRank = getNextRankForDays(days)
+    val nextTargetDays = nextRank?.minDays ?: 365
+    val prevTargetDays = rank.minDays
+    val spanMs = ((nextTargetDays - prevTargetDays).coerceAtLeast(1)) * 86_400_000f
+    val progress = ((elapsedMs - (prevTargetDays * 86_400_000f)) / spanMs).coerceIn(0f, 1f)
 
     val filonovQuotes = remember {
         listOf(
@@ -763,301 +1159,296 @@ fun StatusScreen(
     var showResetDialog by remember { mutableStateOf(false) }
     var triggerInput by remember { mutableStateOf("") }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        // Hero Card Timer dengan Bingkai Gradien Bercahaya
-        Box(
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(26.dp))
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xFF162238), Color(0xFF0B1120))
-                    )
-                )
-                .border(
-                    width = 1.2.dp,
-                    brush = Brush.linearGradient(
-                        listOf(Color(0xFF38BDF8).copy(alpha = 0.6f), Color(0xFF34D399).copy(alpha = 0.35f), Color(0xFFFBBF24).copy(alpha = 0.4f))
-                    ),
-                    shape = RoundedCornerShape(26.dp)
-                )
-                .padding(20.dp)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = rank.badgeColor.copy(alpha = 0.16f)
-                    ) {
-                        Text(
-                            rank.name.uppercase(),
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                            fontSize = 10.sp,
-                            letterSpacing = 1.sp,
-                            color = rank.badgeColor,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Surface(
-                        shape = CircleShape,
-                        color = Color(0xFFFBBF24).copy(alpha = 0.14f)
-                    ) {
-                        Text(
-                            "${todayWeton.hari} ${todayWeton.pasaran} (${todayWeton.neptu})",
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                            fontSize = 10.sp,
-                            color = Color(0xFFFBBF24),
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(16.dp))
-
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(164.dp)) {
-                    CircularProgressIndicator(
-                        progress = { 1f },
-                        modifier = Modifier.fillMaxSize(),
-                        color = Color(0xFF1E293B),
-                        strokeWidth = 10.dp
-                    )
-                    CircularProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier.fillMaxSize(),
-                        color = Color(0xFF34D399),
-                        strokeWidth = 10.dp
-                    )
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            "$days",
-                            fontSize = 46.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color.White
-                        )
-                        Text(
-                            "HARI BERSIH",
-                            fontSize = 10.sp,
-                            letterSpacing = 1.2.sp,
-                            color = Color(0xFF94A3B8),
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(16.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TimeBox(hours, "Jam")
-                    TimeBox(minutes, "Menit")
-                    TimeBox(seconds, "Detik")
-                }
-                Spacer(Modifier.height(16.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Target Berikutnya: $nextTargetDays Hari", fontSize = 12.sp, color = Color(0xFF94A3B8))
-                    Text("${(progress * 100).toInt()}%", fontSize = 12.sp, color = Color(0xFF34D399), fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.height(6.dp))
-                LinearProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp)
-                        .clip(CircleShape),
-                    color = Color(0xFF34D399),
-                    trackColor = Color(0xFF1E293B)
-                )
-            }
-        }
-
-        // Banner Status Puasa Live (Jika Sedang Aktif atau Ajakan Mulai)
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onNavigateTab(1) },
-            shape = RoundedCornerShape(18.dp),
-            border = BorderStroke(1.dp, if (fastingActive) Color(0xFFFBBF24).copy(alpha = 0.6f) else Color(0xFF1E293B)),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF101726))
-        ) {
-            Row(
+            // Kartu Current Badge dengan Overlapping Avatar (Seperti Referensi)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .clickable { onOpenRankDrawer() },
+                contentAlignment = Alignment.TopCenter
             ) {
-                Box(
+                Card(
                     modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (fastingActive) Color(0xFFFBBF24).copy(alpha = 0.18f) else Color(0xFF38BDF8).copy(alpha = 0.15f)),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .padding(top = 48.dp),
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC))
                 ) {
-                    Icon(
-                        Icons.Rounded.Whatshot,
-                        contentDescription = null,
-                        tint = if (fastingActive) Color(0xFFFBBF24) else Color(0xFF38BDF8)
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    if (fastingActive) {
-                        val mult = if (fastingType == "DRY") 3 else 1
-                        val realHrs = (currentTime - fastingStartTime).coerceAtLeast(0L) / 3_600_000.0
-                        val equivHrs = realHrs * mult
-                        val labelType = if (fastingType == "DRY") "Puasa Kering (3x)" else "Puasa Air (1x)"
-                        Text("$labelType Sedang Berjalan", fontWeight = FontWeight.Bold, color = Color(0xFFFBBF24), fontSize = 14.sp)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 56.dp, bottom = 18.dp, start = 16.dp, end = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
                         Text(
-                            String.format(Locale.US, "Nyata: %.1f jam • Setara Stem Cell: %.1f / 72 jam", realHrs, equivHrs),
-                            fontSize = 12.sp,
-                            color = Color(0xFFCBD5E1)
+                            text = rank.name,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFF0F172A)
                         )
-                    } else {
-                        Text("Pelacak Puasa Kering (3x) & Puasa Air", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 14.sp)
-                        Text("1 hari puasa kering = 3 hari puasa air (Stem Cell aktif)", fontSize = 12.sp, color = Color(0xFF94A3B8))
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "Current Badge • Ketuk untuk lihat 10 Rank",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color(0xFF475569)
+                        )
                     }
                 }
-                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = Color(0xFF94A3B8))
+
+                RankAvatar(
+                    rankId = rank.id,
+                    modifier = Modifier.size(96.dp),
+                    borderColor = Color(0xFF0F172A),
+                    borderWidth = 3f
+                )
             }
-        }
 
-        // Statistik Ringkas
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            StatCard(
-                modifier = Modifier.weight(1f),
-                title = "Rekor Terlama",
-                value = "${bestStreakMs / 86_400_000L} Hari",
-                accent = Color(0xFFFBBF24)
-            )
-            StatCard(
-                modifier = Modifier.weight(1f),
-                title = "Level Disiplin",
-                value = "Level $level (${(levelProgress * 100).toInt()}%)",
-                accent = Color(0xFF38BDF8)
-            )
-        }
+            // Cincin Progres Besar dengan Hari & Timer HH:MM:SS (Seperti Referensi)
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(220.dp)
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val strokeW = 10.dp.toPx()
+                    drawArc(
+                        color = Color(0xFFE2E8F0).copy(alpha = 0.22f),
+                        startAngle = -90f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                    )
+                    drawArc(
+                        color = Color(0xFF34D399),
+                        startAngle = -90f,
+                        sweepAngle = 360f * progress,
+                        useCenter = false,
+                        style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                    )
+                }
 
-        // Kartu Pemikiran Dr. Sergei Filonov
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { quoteIndex = (quoteIndex + 1) % filonovQuotes.size },
-            shape = RoundedCornerShape(18.dp),
-            border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.35f)),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF101726))
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "$days",
+                        fontSize = 54.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White
+                    )
+                    Text(
+                        text = "Days",
+                        fontSize = 14.sp,
+                        color = Color(0xFFCBD5E1),
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds),
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFF8FAFC)
+                    )
+                    if (nextRank != null) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Next: ${nextRank.name} (${nextRank.minDays}d)",
+                            fontSize = 11.sp,
+                            color = nextRank.badgeColor,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            // Banner Status Puasa Live (Puasa Kering 3x & Puasa Air)
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onNavigateTab(1) },
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, if (fastingActive) Color(0xFFFBBF24).copy(alpha = 0.6f) else Color(0xFF1E293B)),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF101726))
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (fastingActive) Color(0xFFFBBF24).copy(alpha = 0.18f) else Color(0xFF38BDF8).copy(alpha = 0.15f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Rounded.Whatshot,
+                            contentDescription = null,
+                            tint = if (fastingActive) Color(0xFFFBBF24) else Color(0xFF38BDF8)
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        if (fastingActive) {
+                            val mult = if (fastingType == "DRY") 3 else 1
+                            val realHrs = (currentTime - fastingStartTime).coerceAtLeast(0L) / 3_600_000.0
+                            val equivHrs = realHrs * mult
+                            val labelType = if (fastingType == "DRY") "Puasa Kering (3x)" else "Puasa Air (1x)"
+                            Text("$labelType Sedang Berjalan", fontWeight = FontWeight.Bold, color = Color(0xFFFBBF24), fontSize = 14.sp)
+                            Text(
+                                String.format(Locale.US, "Nyata: %.1f jam • Setara Stem Cell: %.1f / 72 jam", realHrs, equivHrs),
+                                fontSize = 12.sp,
+                                color = Color(0xFFCBD5E1)
+                            )
+                        } else {
+                            Text("Pelacak Puasa Kering (3x) & Puasa Air", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 14.sp)
+                            Text("1 hari puasa kering = 3 hari puasa air (Stem Cell aktif)", fontSize = 12.sp, color = Color(0xFF94A3B8))
+                        }
+                    }
+                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = Color(0xFF94A3B8))
+                }
+            }
+
+            // Statistik Ringkas
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                StatCard(
+                    modifier = Modifier.weight(1f),
+                    title = "Rekor Terlama",
+                    value = "${bestStreakMs / 86_400_000L} Hari",
+                    accent = Color(0xFFFBBF24)
+                )
+                StatCard(
+                    modifier = Modifier.weight(1f),
+                    title = "Level Disiplin",
+                    value = "Level $level (${(levelProgress * 100).toInt()}%)",
+                    accent = Color(0xFF38BDF8)
+                )
+            }
+
+            // Kartu Pemikiran Dr. Sergei Filonov
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { quoteIndex = (quoteIndex + 1) % filonovQuotes.size },
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.35f)),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF101726))
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "WAWASAN DR. FILONOV (KETUK GANTI)",
+                            fontSize = 10.sp,
+                            letterSpacing = 0.8.sp,
+                            color = Color(0xFF38BDF8),
+                            fontWeight = FontWeight.Bold
+                        )
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(16.dp))
+                    }
+                    Spacer(Modifier.height(8.dp))
                     Text(
-                        "WAWASAN DR. FILONOV (KETUK GANTI)",
-                        fontSize = 10.sp,
-                        letterSpacing = 0.8.sp,
-                        color = Color(0xFF38BDF8),
-                        fontWeight = FontWeight.Bold
+                        filonovQuotes[quoteIndex],
+                        fontSize = 13.sp,
+                        fontStyle = FontStyle.Italic,
+                        lineHeight = 19.sp,
+                        color = Color(0xFFE2E8F0)
                     )
-                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(16.dp))
                 }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    filonovQuotes[quoteIndex],
-                    fontSize = 13.sp,
-                    fontStyle = FontStyle.Italic,
-                    lineHeight = 19.sp,
-                    color = Color(0xFFE2E8F0)
-                )
             }
-        }
 
-        // Misi Harian (Daily Quests)
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            border = BorderStroke(1.dp, Color(0xFF1E293B)),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF101726))
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Bolt, contentDescription = null, tint = Color(0xFFFBBF24))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Misi Harian (+XP)", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 15.sp)
+            // Misi Harian (Daily Quests)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, Color(0xFF1E293B)),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF101726))
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Bolt, contentDescription = null, tint = Color(0xFFFBBF24))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Misi Harian (+XP)", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 15.sp)
+                    }
+
+                    QuestRow(
+                        title = "Check-In Kalender ${todayWeton.pasaran} (+50 XP)",
+                        completed = isCheckedInToday,
+                        onClick = onQuickCheckIn
+                    )
+                    QuestRow(
+                        title = "Tulis 1 Catatan Jurnal (+30 XP)",
+                        completed = hasJournaledToday,
+                        onClick = { onNavigateTab(3) }
+                    )
+                    QuestRow(
+                        title = "Latihan Napas Mode Darurat (+40 XP)",
+                        completed = panicCompletedToday,
+                        onClick = onOpenPanic
+                    )
                 }
-
-                QuestRow(
-                    title = "Check-In Kalender ${todayWeton.pasaran} (+50 XP)",
-                    completed = isCheckedInToday,
-                    onClick = onQuickCheckIn
-                )
-                QuestRow(
-                    title = "Tulis 1 Catatan Jurnal (+30 XP)",
-                    completed = hasJournaledToday,
-                    onClick = { onNavigateTab(3) }
-                )
-                QuestRow(
-                    title = "Latihan Napas Mode Darurat (+40 XP)",
-                    completed = panicCompletedToday,
-                    onClick = onOpenPanic
-                )
             }
+
+            // Meteran Pemulihan Tubuh & Otak
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, Color(0xFF1E293B)),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF101726))
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Pemulihan Biologis Real-Time", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 15.sp)
+                    RecoveryBar("Stabilitas Reseptor Dopamin (14 Hari)", (elapsedMs / (14f * 86_400_000f)).coerceIn(0f, 1f), Color(0xFF38BDF8))
+                    RecoveryBar("Energi Fisik & Tidur Dalam (21 Hari)", (elapsedMs / (21f * 86_400_000f)).coerceIn(0f, 1f), Color(0xFF34D399))
+                    RecoveryBar("Kejernihan Fokus / Brain Fog (30 Hari)", (elapsedMs / (30f * 86_400_000f)).coerceIn(0f, 1f), Color(0xFFA78BFA))
+                    RecoveryBar("Reboot Kebiasaan Baru (90 Hari)", (elapsedMs / (90f * 86_400_000f)).coerceIn(0f, 1f), Color(0xFFFBBF24))
+                }
+            }
+
+            Spacer(Modifier.height(54.dp))
         }
 
-        // Meteran Pemulihan Tubuh & Otak
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            border = BorderStroke(1.dp, Color(0xFF1E293B)),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF101726))
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Pemulihan Biologis Real-Time", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 15.sp)
-                RecoveryBar("Stabilitas Reseptor Dopamin (14 Hari)", (elapsedMs / (14f * 86_400_000f)).coerceIn(0f, 1f), Color(0xFF38BDF8))
-                RecoveryBar("Energi Fisik & Tidur Dalam (21 Hari)", (elapsedMs / (21f * 86_400_000f)).coerceIn(0f, 1f), Color(0xFF34D399))
-                RecoveryBar("Kejernihan Fokus / Brain Fog (30 Hari)", (elapsedMs / (30f * 86_400_000f)).coerceIn(0f, 1f), Color(0xFFA78BFA))
-                RecoveryBar("Reboot Kebiasaan Baru (90 Hari)", (elapsedMs / (90f * 86_400_000f)).coerceIn(0f, 1f), Color(0xFFFBBF24))
-            }
-        }
-
-        OutlinedButton(
-            onClick = { showResetDialog = true },
+        // Tombol Melayang Cepat "Back to Clown / Relapse" di Pojok Kanan Bawah (Seperti Referensi)
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFF87171))
+                .align(Alignment.BottomEnd)
+                .padding(16.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFF7F1D1D))
+                .border(1.5.dp, Color(0xFFF87171), RoundedCornerShape(16.dp))
+                .clickable { showResetDialog = true }
+                .padding(6.dp)
         ) {
-            Icon(Icons.Rounded.Refresh, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text("Reset Streak ($resetCount Kali Relapse)", fontWeight = FontWeight.SemiBold)
+            RankAvatar(
+                rankId = 0,
+                modifier = Modifier.size(44.dp),
+                borderColor = Color(0xFFF87171),
+                borderWidth = 1.5f
+            )
         }
     }
 
     if (showResetDialog) {
         AlertDialog(
             onDismissRequest = { showResetDialog = false },
-            title = { Text("Reset Timer NoFap Neo?") },
+            title = { Text("Relapse & Kembali ke Clown (0 Hari)?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Tanggal ${todayWeton.hari} ${todayWeton.pasaran} ini akan ditandai merah di kalender. Catat pemicunya:")
+                    Text("Total reset tercatat: $resetCount kali. Tanggal ${todayWeton.hari} ${todayWeton.pasaran} akan ditandai merah di kalender. Catat pemicunya:")
                     OutlinedTextField(
                         value = triggerInput,
                         onValueChange = { triggerInput = it },
@@ -1075,7 +1466,7 @@ fun StatusScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
                 ) {
-                    Text("Konfirmasi Reset", color = Color.White)
+                    Text("Reset ke Clown", color = Color.White)
                 }
             },
             dismissButton = {
@@ -1110,7 +1501,6 @@ fun FastingScreen(
     val realSecsInt = realTotalSec % 60
 
     val equivHoursFloat = equivMs / 3_600_000f
-    // Stem cell target: 72 jam metabolik (= 24 jam Puasa Kering 3x, atau 72 jam Puasa Air 1x)
     val stemCellTargetEquiv = 72f
     val stemProgress = (equivHoursFloat / stemCellTargetEquiv).coerceIn(0f, 1f)
     val isStemUnlocked = equivHoursFloat >= 72f
@@ -1131,7 +1521,6 @@ fun FastingScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Pemilih Mode Puasa Kering vs Puasa Air
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1158,7 +1547,6 @@ fun FastingScreen(
             )
         }
 
-        // Kartu Utama Timer Puasa & Stem Cell
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1206,7 +1594,6 @@ fun FastingScreen(
 
                 Spacer(Modifier.height(14.dp))
 
-                // Kotak Konversi Setara Puasa Air & Status Stem Cell
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = Color(0xFF1E293B).copy(alpha = 0.65f),
@@ -1317,7 +1704,6 @@ fun FastingScreen(
             }
         }
 
-        // Tahapan Regenerasi Sel (Berdasarkan Waktu Setara Metabolik)
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
@@ -1333,7 +1719,6 @@ fun FastingScreen(
             }
         }
 
-        // Kartu Dr. Sergei Filonov
         Card(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1367,7 +1752,6 @@ fun FastingScreen(
             }
         }
 
-        // Riwayat Puasa
         if (fastHistory.isNotEmpty()) {
             Text("Riwayat Sesi Puasa", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 15.sp)
             fastHistory.forEach { item ->
@@ -1783,7 +2167,6 @@ fun CalendarScreen(
             }
         }
 
-        // Kartu Detail Tanggal & Weton Terpilih
         val selectedRelapse = relapseDates.contains(selectedDateKey)
         val selectedChecked = checkedInDates.contains(selectedDateKey)
         val selectedFasted = fastingDates.contains(selectedDateKey)
@@ -1869,24 +2252,6 @@ fun LegendDot(color: Color, label: String) {
                 .background(color)
         )
         Spacer(Modifier.width(4.dp))
-        Text(label, fontSize = 11.sp, color = Color(0xFF94A3B8))
-    }
-}
-
-@Composable
-fun TimeBox(value: Long, label: String) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .background(Color(0xFF1E293B).copy(alpha = 0.7f), RoundedCornerShape(12.dp))
-            .padding(horizontal = 16.dp, vertical = 10.dp)
-    ) {
-        Text(
-            String.format(Locale.US, "%02d", value),
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color.White
-        )
         Text(label, fontSize = 11.sp, color = Color(0xFF94A3B8))
     }
 }
@@ -2243,16 +2608,6 @@ fun NeoSettingsScreen(
     var daysBackInput by remember { mutableStateOf("") }
     var adjustStatusMsg by remember { mutableStateOf("") }
 
-    val milestones = listOf(
-        Milestone(1, "Langkah Pertama (24 Jam)", "Memutus siklus impuls otomatis hari pertama."),
-        Milestone(3, "Puncak Godaan Awal", "Reseptor dopamin mulai beradaptasi dengan stimulasi normal."),
-        Milestone(7, "1 Minggu — Rank Warrior", "Energi fisik lebih stabil dan kepercayaan diri meningkat."),
-        Milestone(14, "2 Minggu — Rank Guardian", "Kabut otak (brain fog) berkurang, kualitas tidur membaik."),
-        Milestone(30, "1 Bulan — Rank Master", "Jalur kebiasaan baru terbentuk kuat di korteks prefrontal."),
-        Milestone(60, "2 Bulan — Rank Legend", "Stabilitas emosi dan fokus berada pada tingkat tinggi."),
-        Milestone(90, "90 Hari — Neo Ascendant", "Reboot penuh selesai. Kendali diri sepenuhnya di tanganmu.")
-    )
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -2272,7 +2627,7 @@ fun NeoSettingsScreen(
             ) {
                 NoFapNeoLogo(modifier = Modifier.size(64.dp))
                 Spacer(Modifier.height(10.dp))
-                Text("NoFap Neo v4.0", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text("NoFap Neo v5.0", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 Text("Android 5.0 – Android 16 • Signed Build", fontSize = 12.sp, color = Color(0xFF38BDF8))
                 Spacer(Modifier.height(12.dp))
                 HorizontalDivider(color = Color(0xFF1E293B))
@@ -2301,7 +2656,6 @@ fun NeoSettingsScreen(
             }
         }
 
-        // Penyesuaian Tanggal Mulai Streak
         Card(
             colors = CardDefaults.cardColors(containerColor = Color(0xFF101726)),
             border = BorderStroke(1.dp, Color(0xFF1E293B)),
@@ -2317,7 +2671,7 @@ fun NeoSettingsScreen(
                 OutlinedTextField(
                     value = daysBackInput,
                     onValueChange = { if (it.length <= 4 && it.all { ch -> ch.isDigit() }) daysBackInput = it },
-                    placeholder = { Text("Contoh: 5 (untuk 5 hari yang lalu)") },
+                    placeholder = { Text("Contoh: 18 (untuk langsung ke rank Advanced)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -2326,7 +2680,7 @@ fun NeoSettingsScreen(
                         val d = daysBackInput.toIntOrNull()
                         if (d != null) {
                             onAdjustStartDays(d)
-                            adjustStatusMsg = "Streak diperbarui ke $d hari dan kalender ditandai bersih!"
+                            adjustStatusMsg = "Streak diperbarui ke $d hari dan rank otomatis menyesuaikan!"
                             daysBackInput = ""
                         }
                     }
@@ -2339,7 +2693,6 @@ fun NeoSettingsScreen(
             }
         }
 
-        // Pengaturan Kunci Privasi PIN
         Card(
             colors = CardDefaults.cardColors(containerColor = Color(0xFF101726)),
             border = BorderStroke(1.dp, Color(0xFF1E293B)),
@@ -2378,7 +2731,6 @@ fun NeoSettingsScreen(
             }
         }
 
-        // Pengaturan Pengingat Harian
         Card(
             colors = CardDefaults.cardColors(containerColor = Color(0xFF101726)),
             border = BorderStroke(1.dp, Color(0xFF1E293B)),
@@ -2403,13 +2755,13 @@ fun NeoSettingsScreen(
             }
         }
 
-        // Peta Pangkat & Milestone
-        Text("Peta Pangkat & Target Milestone", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 16.sp)
-        milestones.forEach { item ->
-            val unlocked = elapsedDays >= item.days
+        // Daftar Lengkap 10 Rank Evolusi
+        Text("Daftar Lengkap 10 Rank Evolusi", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 16.sp)
+        ALL_NEO_RANKS.forEach { item ->
+            val unlocked = elapsedDays >= item.minDays
             Card(
                 shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, Color(0xFF1E293B)),
+                border = BorderStroke(1.dp, if (unlocked) item.badgeColor.copy(alpha = 0.45f) else Color(0xFF1E293B)),
                 colors = CardDefaults.cardColors(
                     containerColor = if (unlocked) Color(0xFF101726) else Color(0xFF0A0F1C)
                 )
@@ -2417,25 +2769,30 @@ fun NeoSettingsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
+                        .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = if (unlocked) Icons.Rounded.CheckCircle else Icons.Rounded.Lock,
-                        contentDescription = null,
-                        tint = if (unlocked) Color(0xFF34D399) else Color(0xFF64748B),
-                        modifier = Modifier.size(26.dp)
+                    RankAvatar(
+                        rankId = item.id,
+                        modifier = Modifier.size(44.dp),
+                        borderColor = if (unlocked) item.badgeColor else Color(0xFF334155)
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "Hari ke-${item.days}: ${item.title}",
+                            item.name,
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
                             color = if (unlocked) Color.White else Color(0xFF94A3B8)
                         )
-                        Text(item.description, fontSize = 12.sp, color = Color(0xFF94A3B8))
+                        Text("${item.minDays}+ Days", fontSize = 12.sp, color = item.badgeColor)
                     }
+                    Icon(
+                        imageVector = if (unlocked) Icons.Rounded.CheckCircle else Icons.Rounded.Lock,
+                        contentDescription = null,
+                        tint = if (unlocked) Color(0xFF34D399) else Color(0xFF64748B),
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
             }
         }
